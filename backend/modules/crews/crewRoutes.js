@@ -195,7 +195,7 @@ router.get('/worker/tasks', requireAuth, requireRole('field_worker', 'ward_offic
               i.description AS incident_description, i.status AS incident_status, i.location_status,
               il.latitude, il.longitude, il.nearby_address, il.landmark,
               pd.final_priority, pd.recommended_action,
-              a.asset_code, a.name AS asset_name, a.category AS asset_category,
+              a.id AS asset_id, a.asset_code, a.name AS asset_name, a.category AS asset_category,
               a.latitude AS asset_lat, a.longitude AS asset_lng
        FROM task_assignments ta
        JOIN maintenance_crews mc ON mc.id = ta.crew_id

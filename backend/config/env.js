@@ -26,9 +26,8 @@ const config = {
   },
   demoWardCode: process.env.DEMO_WARD_CODE || 'KA-BLR-W42',
   maps: {
-    provider: process.env.MAP_PROVIDER || 'carto_dark',
+    provider: process.env.MAP_PROVIDER || 'schematic',
     googleMapsApiKey: process.env.GOOGLE_MAPS_API_KEY || '',
-    tileFallbackUrl: process.env.MAP_FALLBACK_TILE_URL || '',
   },
   reminders: {
     overdueDaysThreshold: Number(process.env.REMINDER_OVERDUE_DAYS || 1),

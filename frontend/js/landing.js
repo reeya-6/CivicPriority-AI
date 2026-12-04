@@ -1,90 +1,7 @@
-const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const isTouch = window.matchMedia('(pointer: coarse)').matches;
-
-// Liquid cursor grid reveal (desktop fine pointer only, respects reduced-motion)
-if (!reducedMotion && !isTouch) {
-  const grid = document.getElementById('cursorGrid');
-  window.addEventListener('pointermove', (e) => {
-    if (!grid) return;
-    grid.style.setProperty('--mx', `${e.clientX}px`);
-    grid.style.setProperty('--my', `${e.clientY}px`);
-  });
+if (window.lucide && typeof window.lucide.createIcons === 'function') {
+  window.lucide.createIcons();
 }
 
-// Clip-path section reveals with GSAP
-if (!reducedMotion && window.gsap) {
-  window.gsap.from('.reveal-section', {
-    opacity: 0,
-    y: 18,
-    duration: 0.55,
-    stagger: 0.1,
-    ease: 'power2.out',
-  });
-}
-
-// Optional lightweight Three.js abstract city node visualization (with SVG fallback)
-async function initThreeVisual() {
-  if (reducedMotion) return;
-  try {
-    const THREE = await import('/vendor/three/three.module.min.js');
-    const canvas = document.getElementById('heroThreeCanvas');
-    const wrap = document.getElementById('heroCanvasWrap');
-    const svg = document.getElementById('heroFallbackSvg');
-    if (!canvas || !wrap) return;
-
-    const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(wrap.clientWidth, wrap.clientHeight);
-
-    const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(45, wrap.clientWidth / wrap.clientHeight, 0.1, 100);
-    camera.position.set(0, 6.5, 9.5);
-    camera.lookAt(0, 0, 0);
-
-    const gridHelper = new THREE.GridHelper(10, 12, 0x14b8a6, 0x1e3a5f);
-    scene.add(gridHelper);
-
-    const group = new THREE.Group();
-    const colors = [0x14b8a6, 0x06b6d4, 0xef4444, 0xf97316, 0xa855f7];
-    for (let i = 0; i < 16; i++) {
-      const h = 0.5 + (i % 4) * 0.55;
-      const geo = new THREE.BoxGeometry(0.42, h, 0.42);
-      const mat = new THREE.MeshBasicMaterial({
-        color: colors[i % colors.length],
-        wireframe: i % 3 === 0,
-        transparent: true,
-        opacity: 0.85,
-      });
-      const mesh = new THREE.Mesh(geo, mat);
-      const gx = ((i % 4) - 1.5) * 1.9;
-      const gz = (Math.floor(i / 4) - 1.5) * 1.9;
-      mesh.position.set(gx, h / 2, gz);
-      group.add(mesh);
-    }
-    scene.add(group);
-
-    svg.classList.add('hidden');
-    canvas.classList.remove('hidden');
-
-    let rafId = null;
-    const animate = () => {
-      group.rotation.y += 0.0035;
-      renderer.render(scene, camera);
-      rafId = requestAnimationFrame(animate);
-    };
-    animate();
-
-    window.addEventListener('beforeunload', () => {
-      if (rafId) cancelAnimationFrame(rafId);
-      renderer.dispose();
-    });
-  } catch (_err) {
-    // Keep crisp SVG fallback silently
-  }
-}
-initThreeVisual();
-
-// Theme toggle
 const themeBtn = document.getElementById('btnToggleTheme');
 if (themeBtn) {
   themeBtn.addEventListener('click', () => {
@@ -93,7 +10,6 @@ if (themeBtn) {
   });
 }
 
-// Auth Modal & Demo Logins
 const modal = document.getElementById('authModal');
 const tabLogin = document.getElementById('tabLogin');
 const tabRegister = document.getElementById('tabRegister');

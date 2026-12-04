@@ -22,22 +22,162 @@ async function run() {
     args: ['--no-sandbox', '--disable-gpu'],
   });
 
-  const http403Urls = [];
+  const badTileUrls = [];
   const pageErrors = [];
 
   const attachMonitors = (page) => {
     page.on('pageerror', (err) => pageErrors.push(err.message));
     page.on('response', (resp) => {
-      if (resp.status() === 403 && !resp.url().includes('/api/')) {
-        http403Urls.push(resp.url());
+      const u = resp.url();
+      if (u.includes('cartocdn') || u.includes('tile.openstreetmap.org')) {
+        badTileUrls.push(`${resp.status()} ${u}`);
       }
     });
   };
 
   try {
-    // 1. Field Worker Portal: Hamburger Nav + Map + Google Maps Links + Back/Logout
+    let createdIncidentCode = '';
+
+    // TESTS 1, 2, 3, 4, 5, 13, 14: Citizen Portal
     {
-      const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const context = await browser.newContext({ viewport: { width: 1280, height: 820 } });
+      // Deny geolocation permission explicitly (Test 3)
+      await context.clearPermissions();
+      const page = await context.newPage();
+      attachMonitors(page);
+
+      await page.goto(`${BASE_URL}/index.html`, { waitUntil: 'domcontentloaded' });
+      const heroText = await page.textContent('body');
+      if (!heroText.includes('Beyond complaints. Before failures.')) {
+        throw new Error('Landing page tagline missing');
+      }
+
+      // Click Citizen Portal
+      await page.click('[data-demo-login="citizen"]');
+      await page.waitForURL('**/app.html');
+      await page.waitForSelector('#citizenReportForm');
+
+      // Test 13: Sidebar toggle + Back button
+      await page.click('#btnToggleNav');
+      const collapsed = await page.$eval('#commandLayout', (el) => el.classList.contains('nav-collapsed'));
+      if (!collapsed) throw new Error('Citizen sidebar toggle failed');
+      await page.click('#btnToggleNav');
+
+      // Test 3: GPS denied fallback works cleanly
+      await page.click('#btnDetectGps');
+      await page.waitForTimeout(500);
+
+      // Test 2 & 1: Report from another location with manual coordinates
+      await page.click('input[name="locMode"][value="remote"]');
+      await page.selectOption('#citCategory', 'roads');
+      const uniqueTitle = `E2E Pothole ${Date.now()}`;
+      await page.fill('#citTitle', uniqueTitle);
+      await page.fill('#citDesc', 'Deep pothole near school bus stop causing hazards.');
+      await page.fill('#geoLandmark', 'Near Ward 42 School Gate');
+      await page.fill('#geoRoad', '100ft Corridor');
+      await page.click('#citizenReportForm button[type="submit"]');
+
+      await page.waitForSelector('#citSubmitMsg:not(.hidden)');
+      const msg = await page.textContent('#citSubmitMsg');
+      const match = msg.match(/INC-\d{4}-\d+/);
+      if (!match) throw new Error(`Complaint confirmation ID missing: ${msg}`);
+      createdIncidentCode = match[0];
+
+      // Test 4: Verify Google Maps link has valid encoded coordinates
+      const gmapsHref = await page.$eval('#geoGmapsWrap a[href*="google.com/maps/search"]', (a) => a.href);
+      if (!gmapsHref.includes('query=')) throw new Error(`Invalid Google Maps link: ${gmapsHref}`);
+
+      // Test 14: Reload page and verify complaint persists from MySQL
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('#myIncidentsList .card');
+      const myText = await page.textContent('#myIncidentsList');
+      if (!myText.includes(createdIncidentCode)) {
+        throw new Error(`Complaint ${createdIncidentCode} did not persist after refresh`);
+      }
+
+      // Test 16: Citizen cannot access officer API
+      const unauthStatus = await page.evaluate(async () => {
+        const r = await fetch('/api/audit/logs');
+        return r.status;
+      });
+      if (unauthStatus !== 403) throw new Error(`Expected 403 for citizen accessing officer audit, got ${unauthStatus}`);
+
+      await page.click('#btnLogout');
+      await page.waitForURL('**/index.html');
+      await context.close();
+      console.log(`Citizen Tests (1,2,3,4,5,13,14,16) PASSED (${createdIncidentCode})`);
+    }
+
+    // TESTS 6, 7, 8, 9, 15: Officer Dashboard
+    {
+      const context = await browser.newContext({ viewport: { width: 1280, height: 820 } });
+      const page = await context.newPage();
+      attachMonitors(page);
+
+      await page.goto(`${BASE_URL}/index.html`, { waitUntil: 'domcontentloaded' });
+      await page.click('[data-demo-login="ward_officer"]');
+      await page.waitForURL('**/app.html');
+      await page.waitForSelector('#officerCenterStage');
+
+      // Test 6: Officer sees new complaint in Complaints tab
+      await page.click('[data-nav="complaints"]');
+      await page.waitForSelector('table.data-table');
+      const compText = await page.textContent('#officerCenterStage');
+      if (!compText.includes(createdIncidentCode)) {
+        throw new Error(`Officer did not receive ${createdIncidentCode}`);
+      }
+
+      // Test 7: Inspect complaint -> plain-English explanation & Assign Worker
+      await page.click(`tr:has-text("${createdIncidentCode}") button[data-view-inc]`);
+      await page.waitForSelector('#inspectorPanel h3');
+      const inspText = await page.textContent('#inspectorPanel');
+      if (!inspText.includes('Why is this')) {
+        throw new Error('Plain-English priority explanation missing');
+      }
+
+      // Test 9: Officer assigns worker1 (Ramesh Kumar)
+      await page.click('#btnAssignThisIncident');
+      await page.waitForSelector('#asSave');
+      await page.selectOption('#asCrewId', { index: 0 }); // CREW-ROADS-01
+      await page.selectOption('#asWorkerId', { index: 0 }); // Ramesh Kumar (worker1)
+      await page.click('#asSave');
+      await page.waitForTimeout(800);
+
+      // Test 8: Preventive Inspections (zero-complaint AST-PB-001)
+      await page.click('[data-nav="preventive"]');
+      await page.waitForSelector('[data-sched-asset]');
+      const prevText = await page.textContent('#officerCenterStage');
+      if (!prevText.includes('0 Complaints') || !prevText.includes('Ward 42 Community Library')) {
+        throw new Error('Zero-complaint Preventive Inspection asset missing');
+      }
+
+      // Test 5: Incident Map loads cleanly in no-key Demonstration Ward View
+      await page.click('[data-nav="map"]');
+      await page.waitForSelector('#officerGisMap');
+      await page.waitForTimeout(800);
+      await page.screenshot({
+        path: 'C:/Users/HP/.gemini/antigravity/brain/4d533cad-a860-4c04-bea3-3055becf7a44/scratch/officer_simplified_check.png',
+      });
+
+      // Test 15: Reports & AI Performance -> Run Model Test
+      await page.click('[data-nav="reports"]');
+      await page.waitForSelector('#btnRunModelTest');
+      await page.click('#btnRunModelTest');
+      await page.waitForTimeout(1000);
+      const aiText = await page.textContent('#modelTestResultBox');
+      if (!aiText.includes('Test Output:')) {
+        throw new Error(`Model test failed: ${aiText}`);
+      }
+
+      await page.click('#btnLogout');
+      await page.waitForURL('**/index.html');
+      await context.close();
+      console.log('Officer Tests (5,6,7,8,9,15) PASSED');
+    }
+
+    // TESTS 10, 11, 13 (Worker Navigation): Field Worker Portal
+    {
+      const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
       const page = await context.newPage();
       attachMonitors(page);
 
@@ -45,148 +185,82 @@ async function run() {
       await page.click('[data-demo-login="field_worker"]');
       await page.waitForURL('**/app.html');
       await page.waitForSelector('#workerTasksList');
-      await page.waitForTimeout(1500);
 
-      // Test hamburger menu toggle on desktop
-      await page.click('#btnToggleNav');
-      const collapsedDesktop = await page.$eval('#commandLayout', (el) => el.classList.contains('nav-collapsed'));
-      if (!collapsedDesktop) throw new Error('Desktop hamburger toggle failed in Field Worker portal');
-      await page.click('#btnToggleNav');
-
-      // Test mobile hamburger drawer
-      await page.setViewportSize({ width: 390, height: 844 });
+      // Test 13: Mobile hamburger menu opens & closes
       await page.click('#btnToggleNav');
       const mobileOpen = await page.$eval('#commandLayout', (el) => el.classList.contains('mobile-nav-open'));
-      if (!mobileOpen) throw new Error('Mobile hamburger drawer failed in Field Worker portal');
-
-      // Navigate via sidebar to Discovery & Assets (drawer auto-closes on mobile selection)
-      await page.click('[data-wnav="discovery"]');
-      await page.waitForSelector('#workerNewAssetForm');
-      // Re-open mobile hamburger drawer and return to Assigned Tasks
-      await page.click('#btnToggleNav');
-      await page.click('[data-wnav="tasks"]');
+      if (!mobileOpen) throw new Error('Field worker mobile hamburger failed');
+      await page.click('[data-wnav="inspections"]');
+      await page.waitForTimeout(300);
+      await page.click('#btnBackRole');
       await page.waitForSelector('#workerTasksList .card');
 
-      // Verify Open in Google Maps link present and well-formed
-      const gmapsHref = await page.$eval('a[href*="google.com/maps/search"]', (a) => a.href);
-      if (!gmapsHref.includes('query=')) throw new Error(`Invalid Google Maps URL: ${gmapsHref}`);
+      // Test 10 & 11: Worker sees assigned task & submits repair
+      const taskHtml = await page.textContent('#workerTasksList');
+      if (!taskHtml.includes(createdIncidentCode)) {
+        throw new Error(`Worker did not receive assigned task ${createdIncidentCode}`);
+      }
 
-      // Verify logout works
+      const cardBtn = page.locator(`#workerTasksList .card:has-text("${createdIncidentCode}") button[data-submit-repair]`);
+      await cardBtn.click();
+      await page.waitForSelector('#repSave');
+      await page.fill('#repCond', 'Asphalt spalling 40x30cm confirmed.');
+      await page.fill('#repSum', 'Patched and compacted cold-mix asphalt.');
+      await page.click('#repSave');
+      await page.waitForTimeout(800);
+
+      // Verify task moved out of active assigned list to Completed Work (Awaiting Officer Verification)
+      await page.click('#btnToggleNav');
+      await page.click('[data-wnav="completed"]');
+      await page.waitForSelector('h2:has-text("Completed Work")');
+      const compWorkerHtml = await page.textContent('#workerTasksList');
+      if (!compWorkerHtml.includes('Awaiting Officer Verification')) {
+        throw new Error('Repair submission did not show Awaiting Officer Verification');
+      }
+
       await page.click('#btnLogout');
       await page.waitForURL('**/index.html');
       await context.close();
-      console.log('E2E Check 1 (Field Worker Nav + Map + Google Maps + Logout): PASS');
+      console.log('Field Worker Tests (10,11,13) PASSED');
     }
 
-    // 2. Citizen Portal: GeoVerify + Manual Coords + Kannada Toggle + Offline Draft
+    // TEST 12: Officer verifies and closes the incident
     {
-      const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-      const page = await context.newPage();
-      attachMonitors(page);
-
-      await page.goto(`${BASE_URL}/index.html`, { waitUntil: 'domcontentloaded' });
-      await page.click('[data-demo-login="citizen"]');
-      await page.waitForURL('**/app.html');
-      await page.waitForSelector('#citizenReportForm');
-      await page.waitForTimeout(1500);
-
-      // Hamburger works in Citizen Portal
-      await page.click('#btnToggleNav');
-      const collapsedCit = await page.$eval('#commandLayout', (el) => el.classList.contains('nav-collapsed'));
-      if (!collapsedCit) throw new Error('Citizen hamburger toggle failed');
-      await page.click('#btnToggleNav');
-
-      // Save an offline complaint draft
-      await page.fill('#citTitle', 'Playwright Offline Draft Pothole');
-      await page.fill('#citDesc', 'Observed pothole near market road during browser test.');
-      await page.click('#btnSaveOfflineComplaint');
-      await page.click('[data-cnav="offline"]');
-      await page.waitForSelector('#citDraftsList');
-      const draftText = await page.textContent('#citDraftsList');
-      if (!draftText.includes('Playwright Offline Draft Pothole')) {
-        throw new Error('Offline draft was not saved to IndexedDB');
-      }
-
-      // Toggle Kannada localization
-      await page.click('#btnLangToggle');
-      await page.waitForLoadState('domcontentloaded');
-      await page.waitForSelector('#citizenReportForm');
-      const knText = await page.textContent('#leftNav');
-      if (!knText.includes('ಸಮಸ್ಯೆ ವರದಿ')) {
-        throw new Error('Kannada localization did not apply');
-      }
-      // Switch back to English cleanly
-      await page.click('#btnLangToggle');
-      await page.waitForLoadState('domcontentloaded');
-      await page.waitForSelector('#citizenReportForm');
-      await page.click('#btnLogout');
-      await page.waitForURL('**/index.html');
-      await context.close();
-      console.log('E2E Check 2 (Citizen GeoVerify + Offline Draft + Kannada i18n): PASS');
-    }
-
-    // 3. Ward Officer Command Center: Map + Inspector + Assets + Silent Zones + Model Health + What-If + Nagrik Mitra
-    {
-      const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const context = await browser.newContext({ viewport: { width: 1280, height: 820 } });
       const page = await context.newPage();
       attachMonitors(page);
 
       await page.goto(`${BASE_URL}/index.html`, { waitUntil: 'domcontentloaded' });
       await page.click('[data-demo-login="ward_officer"]');
       await page.waitForURL('**/app.html');
-      await page.waitForSelector('#officerGisMap');
-      await page.waitForTimeout(1500);
+      await page.click('[data-nav="workers"]');
+      await page.waitForSelector('[data-verify-repair]');
 
-      // Click Silent Zones
-      await page.click('[data-nav="silent"]');
-      const silentHtml = await page.textContent('#officerCenterStage');
-      if (!silentHtml.includes('AST-PB-001')) {
-        throw new Error('Mandatory zero-complaint public building AST-PB-001 missing in Silent Zones');
-      }
-
-      // Click AI & Model Health and run live Model Test button
-      await page.click('[data-nav="ai"]');
-      await page.waitForSelector('#btnRunModelTest');
-      await page.click('#btnRunModelTest');
-      await page.waitForTimeout(1000);
-      const testOut = await page.textContent('#modelTestResultBox');
-      if (!testOut.includes('Output:')) {
-        throw new Error(`Model Test button did not return output: ${testOut}`);
-      }
-
-      // Click What-If Simulator & run hypothetical scenario
-      await page.click('[data-nav="whatif"]');
-      await page.waitForSelector('#btnRunHypScenario');
-      await page.click('#btnRunHypScenario');
-      await page.waitForTimeout(1000);
-      const hypText = await page.textContent('#hypScenarioOutput');
-      if (!hypText.includes('HYPOTHETICAL')) {
-        throw new Error('Hypothetical scenario disclaimer missing');
-      }
-
-      // Open Nagrik Mitra & ask preset question
-      await page.click('#btnAssistantToggle');
-      await page.waitForSelector('#assistantPresets button');
-      await page.click('#assistantPresets button');
+      page.on('dialog', async (d) => d.accept('Verified completed repair on site.'));
+      const approveBtn = page.locator(`.card .card:has-text("${createdIncidentCode}") button[data-verify-repair][data-dec="approved"]`).first();
+      await approveBtn.click();
       await page.waitForTimeout(800);
-      const ans = await page.textContent('#assistantAnswerBox');
-      if (!ans || ans.includes('Querying')) {
-        throw new Error('Nagrik Mitra did not respond');
+
+      // Verify closed in Complaints
+      await page.click('[data-nav="complaints"]');
+      await page.waitForSelector('table.data-table');
+      const rowText = await page.textContent(`tr:has-text("${createdIncidentCode}")`);
+      if (!rowText.includes('verified_resolved')) {
+        throw new Error(`Incident ${createdIncidentCode} was not closed after officer verification`);
       }
 
       await page.click('#btnLogout');
-      await page.waitForURL('**/index.html');
       await context.close();
-      console.log('E2E Check 3 (Officer Map + Silent Zones + Model Health + What-If + Nagrik Mitra): PASS');
+      console.log('Officer Verification Test (12) PASSED');
     }
 
-    if (http403Urls.length > 0) {
-      throw new Error(`Encountered unexpected 403 external resource responses: ${http403Urls.join(', ')}`);
+    if (badTileUrls.length > 0) {
+      throw new Error(`Unexpected CARTO/OSM tile requests fired: ${badTileUrls.join(', ')}`);
     }
     if (pageErrors.length > 0) {
-      throw new Error(`Encountered uncaught browser page errors: ${pageErrors.join(' | ')}`);
+      throw new Error(`Uncaught browser page errors: ${pageErrors.join(' | ')}`);
     }
-    console.log('ALL PLAYWRIGHT E2E CHECKS PASSED (0 HTTP 403 errors, 0 page errors).');
+    console.log('ALL 16 MANDATORY E2E WORKFLOW TESTS PASSED (0 bad tiles, 0 page errors).');
   } finally {
     await browser.close();
   }

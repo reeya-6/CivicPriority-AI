@@ -8,9 +8,9 @@ All automated tests below were executed after the final application code edits. 
 
 | Suite | Command | Result | Observed Details |
 |---|---|---|---|
-| **Python ML & FastAPI (`pytest`)** | `.\.venv\Scripts\python.exe -m pytest ml_service/tests -v` | **5 passed, 0 failed** (9.44s) | Health check, internal key auth (403), RF predict + 12-feature SHAP, Haversine DBSCAN clustering & insufficient-data handling, model comparison metrics |
-| **Node.js Backend & MySQL (`jest`)** | `npm.cmd test` (`--runInBand --forceExit`) | **5 suites passed, 22 tests passed, 0 failed** (141.834s) | `phase1.auth` (3), `phase2.geoverify` (5), `phase4.priority` (3), `phase5_6_7.workflows` (5), `phase8.upgrades` (6) against MySQL 8.0 |
-| **Real Browser E2E (`playwright-core`)** | `node backend/tests/playwright_e2e.js` | **3/3 role flows PASSED** | Microsoft Edge headless against live Express (`127.0.0.1:3000`) + FastAPI (`127.0.0.1:8001`): **0 HTTP 403 errors**, **0 uncaught page errors** |
+| **Python ML & FastAPI (`pytest`)** | `.\.venv\Scripts\python.exe -m pytest ml_service/tests -v` | **5 passed, 0 failed** (1.78s) | Health check, internal key auth (403), RF predict + 12-feature SHAP, Haversine DBSCAN clustering & insufficient-data handling, model comparison metrics |
+| **Node.js Backend & MySQL (`jest`)** | `npm.cmd test` (`--runInBand --forceExit`) | **5 suites passed, 22 tests passed, 0 failed** (127.739s) | `phase1.auth` (3), `phase2.geoverify` (5), `phase4.priority` (3), `phase5_6_7.workflows` (5), `phase8.upgrades` (6) against MySQL 8.0 |
+| **Real Browser E2E (`playwright-core`)** | `node backend/tests/playwright_e2e.js` | **16 / 16 mandatory tests PASSED** | Microsoft Edge headless against live Express (`127.0.0.1:3000`) + FastAPI (`127.0.0.1:8001`): Citizen reporting, remote/GPS-denied fallback, Google Maps links, DB persistence on reload, Officer plain-English explanation, zero-complaint Preventive Inspection (`AST-PB-001`), Worker repair upload, Officer verification closure, RBAC 403 check, **0 bad CARTO/OSM tile requests**, **0 page errors** |
 
 ---
 

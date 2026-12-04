@@ -1,28 +1,47 @@
-# CivicPriority AI — Hackathon Demonstration Guide
+# CivicPriority AI — 3 to 5 Minute Hackathon Demonstration Guide
 
-## 1. Prerequisites & Setup
-```powershell
-cd "d:\Civicpriority AI"
-npm.cmd install
-.\.venv\Scripts\python.exe -m pip install scikit-learn pandas numpy shap joblib fastapi uvicorn pytest httpx
-.\.venv\Scripts\python.exe ml_service/generate_dataset.py
-.\.venv\Scripts\python.exe ml_service/train_models.py
-```
+> **Demonstration Disclaimer:** All ward maps, 30 infrastructure assets, and seeded complaints belong to a fictional demonstration ward (*Ward 42 — Indiranagar-East Demo Ward, Karnataka*). They are synthetic prototype records, not live municipal data.
 
-## 2. Start Services
-- **Terminal 1 (FastAPI ML Service):** `npm.cmd run ml:serve` (`http://127.0.0.1:8001`)
-- **Terminal 2 (Node.js Backend + Frontend):** `npm.cmd start` (`http://127.0.0.1:3000`)
-- Open **http://127.0.0.1:3000**
+---
 
-## 3. Demo Credentials
-- **Ward Officer:** `officer@civicpriority.demo` / `DemoOfficer@123`
-- **Citizen:** `citizen@civicpriority.demo` / `DemoCitizen@123`
-- **Field Worker:** `worker1@civicpriority.demo` / `DemoWorker@123` (or `worker2@civicpriority.demo`)
+## Setup Before Presenting
+1. Terminal 1: `npm.cmd run ml:serve` (FastAPI on `127.0.0.1:8001`)
+2. Terminal 2: `npm.cmd start` (Express + MySQL on `127.0.0.1:3000`)
+3. Open **http://127.0.0.1:3000**
 
-## 4. Six Core Demonstration Scenarios
-1. **Scenario 1 — Pothole Reported from Home:** Log in as Citizen -> select **GeoVerify Method B (Remote Pin)** -> pin on map or search -> submit -> click **Open in Google Maps** -> log in as Officer to view duplicate suggestions (`INC-2026-001`), assign crew, and verify worker repair.
-2. **Scenario 2 — Public Building with Zero Complaints:** Log in as Officer -> **Silent Zones** -> inspect `AST-PB-001` (*Ward 42 Community Library & Anganwadi Annex*) with 0 complaints & overdue inspection -> schedule proactive inspection (duplicate scheduling is automatically prevented).
-3. **Scenario 3 — Conflicting AI & Safety Evidence:** Click `INC-2026-004` (unverified suspected exposed live wires) -> show mandatory safety rule elevating it to `Critical` + `emergency_review` regardless of evidence completeness.
-4. **Scenario 4 — Limited Municipal Budget:** Open **Crew & Budget** -> enter Demo Budget Cap `10000` -> click **Re-plan** -> observe selected vs deferred tasks and explicit escalation of unaddressed critical items.
-5. **Scenario 5 — Administrative Override Accountability:** Inspect any incident -> click **Override / Defer** -> attempt short justification (rejected) -> submit valid justification -> inspect **Audit & Reminders** to verify permanent log & original recommendation preservation.
-6. **Scenario 6 — External Service Failure Resilience:** Toggle **Offline Schematic** on any map (or stop FastAPI port `8001`) -> verify Local Schematic Ward Map, manual coordinates, offline IndexedDB drafts, and `Rule Fallback Mode` keep every workflow operational.
+---
+
+## What Makes CivicPriority AI Different?
+Ordinary complaint portals are passive inboxes sorted by newest or most-voted complaints. **CivicPriority AI** combines:
+1. **Accurate Incident Location** (citizens reporting from home can pin or use Google Maps without sending their home GPS).
+2. **Explainable Priority + Safety Rules** (1 urgent clinic access barrier outranks 12 minor pothole complaints, explained in plain English).
+3. **Preventive Inspections** (flags overdue public buildings even when citizen complaints are **0**).
+4. **Closed-Loop Accountability** (workers upload before/after photos; only officers can verify & close; overrides require reasons).
+
+---
+
+## Live Demo Script (3 Scenarios)
+
+### Scenario A: Citizen Reports a Pothole → Officer Assigns → Worker Repairs → Officer Verifies
+1. On the landing page, click **Citizen Portal** (`citizen@civicpriority.demo`).
+2. Fill out the 5-step form: Category = **Roads**, Title = *"Deep pothole near school bus stop"*, Description = *"Dangerous for school children and two-wheelers."*
+3. Select **I am reporting from another location**, click on the **Demonstration Ward View** (or show **Open in Google Maps**), and click **Submit Complaint**. Point out the generated Complaint ID (`INC-2026-...`).
+4. Click **Logout**, then click **Municipal Officer Portal** (`officer@civicpriority.demo`).
+5. Show the **4 top summary cards** (*Active Complaints, Urgent Problems, Inspections Needed, Available Workers*), click the new complaint, and show the **plain-English "Why is this priority?"** explanation + **Open in Google Maps**.
+6. Click **Assign Worker**, assign `CREW-ROADS-01` / `Ramesh Kumar`, and click **Logout**.
+7. Click **Field Worker Portal** (`worker1@civicpriority.demo`), show the assigned task, **Get Directions**, click **Update Status / Upload Repair**, enter repair notes, and submit for officer verification (note that the worker cannot close it directly).
+8. Log back in as **Municipal Officer**, open **Workers**, and click **Verify & Close Incident**.
+
+### Scenario B: Public Building With Zero Citizen Complaints
+1. In **Municipal Officer Portal**, click **Preventive Inspections** in the sidebar.
+2. Highlight **Ward 42 Community Library & Anganwadi Annex** (`AST-PB-001`):
+   - **Citizen complaints:** `0`
+   - **Last inspection:** `Overdue`
+   - **Known condition:** `unknown` (incomplete records)
+3. Explain to judges: *"An ordinary complaint system ignores this building because nobody complained. CivicPriority AI flags it automatically because scheduled inspection is overdue, without falsely claiming to predict building collapse."*
+4. Click **Schedule Inspection** to assign a proactive check.
+
+### Scenario C: Accountability & Priority Override
+1. In **Municipal Officer Portal**, open any incident in **Dashboard** -> expand **Advanced & Technical AI Details** -> click **Override Priority (Requires Reason)**.
+2. Show that submitting without a reason is rejected, then enter a valid reason and save.
+3. Open **Reports & AI Performance** -> show **Run Model Test** (live Random Forest inference + synthetic limitation disclosure) and expand **Active Reminders & Accountability Alerts** to show the recorded decision trail.

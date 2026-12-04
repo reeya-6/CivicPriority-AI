@@ -1,4 +1,4 @@
-// Reusable, policy-compliant map provider abstraction + Google Maps URL helpers
+// Policy-compliant, zero-API-key-required map abstraction + official Google Maps URL helpers
 
 let publicConfigCache = null;
 
@@ -12,7 +12,7 @@ export async function getPublicMapConfig() {
     }
   } catch (_err) {}
   return {
-    mapProvider: 'carto_dark',
+    mapProvider: 'schematic',
     googleMapsEnabled: false,
     googleMapsApiKey: null,
   };
@@ -24,8 +24,10 @@ export function isValidCoordPair(lat, lng) {
   return (
     lat !== null &&
     lat !== undefined &&
+    lat !== '' &&
     lng !== null &&
     lng !== undefined &&
+    lng !== '' &&
     Number.isFinite(nLat) &&
     Number.isFinite(nLng) &&
     nLat >= -90 &&
@@ -48,48 +50,24 @@ export function buildGoogleMapsDirectionsUrl(lat, lng) {
   return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}`;
 }
 
-export function renderGoogleMapsButtons(lat, lng, labelPrefix = 'Open in Google Maps') {
+export function renderGoogleMapsButtons(lat, lng, isUncertain = false) {
   const searchUrl = buildGoogleMapsSearchUrl(lat, lng);
   const dirUrl = buildGoogleMapsDirectionsUrl(lat, lng);
   if (!searchUrl || !dirUrl) {
-    return `<span style="font-size:11.5px;color:var(--text-muted);">No verified coordinates for Google Maps link</span>`;
+    return `<span style="font-size:12px;color:var(--text-muted);">Coordinates unavailable — verify landmark on site</span>`;
   }
+  const openLabel = isUncertain ? 'View Approximate Area in Google Maps' : 'Open in Google Maps';
   return `
-    <a class="btn btn-sm" href="${searchUrl}" target="_blank" rel="noopener noreferrer">${labelPrefix}</a>
-    <a class="btn btn-sm" href="${dirUrl}" target="_blank" rel="noopener noreferrer">Directions</a>
+    <a class="btn btn-sm" href="${searchUrl}" target="_blank" rel="noopener noreferrer">${openLabel}</a>
+    ${!isUncertain ? `<a class="btn btn-sm" href="${dirUrl}" target="_blank" rel="noopener noreferrer">Get Directions</a>` : ''}
   `;
 }
 
-const TILE_PROVIDERS = {
-  carto_dark: {
-    label: 'CARTO Dark Basemap (OSM Data)',
-    url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-    options: {
-      subdomains: 'abcd',
-      maxZoom: 19,
-      attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
-    },
-  },
-  carto_light: {
-    label: 'CARTO Voyager Basemap (OSM Data)',
-    url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-    options: {
-      subdomains: 'abcd',
-      maxZoom: 19,
-      attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
-    },
-  },
-  openstreetmap: {
-    label: 'OpenStreetMap Standard Tiles',
-    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-    options: {
-      maxZoom: 19,
-      attribution: '&copy; OpenStreetMap contributors',
-    },
-  },
-};
-
-export function drawLocalSchematicWardOverlay(map, ward) {
+/**
+ * Clean, independently created Local Demonstration Ward View.
+ * Never requests blocked or API-key-gated external tile images.
+ */
+export function drawDemonstrationWardView(map, ward) {
   if (!map || !ward || !ward.bounds) return null;
   const b = ward.bounds;
   const group = L.layerGroup().addTo(map);
@@ -101,45 +79,52 @@ export function drawLocalSchematicWardOverlay(map, ward) {
     ],
     {
       color: '#14b8a6',
-      weight: 2,
-      fillColor: '#0b192e',
-      fillOpacity: 0.92,
+      weight: 2.5,
+      fillColor: '#0c1c33',
+      fillOpacity: 0.95,
     }
   ).addTo(group);
 
-  // Independently created synthetic schematic grid lines inside Ward 42 Demo
-  const latSteps = 5;
-  const lngSteps = 5;
-  for (let i = 1; i < latSteps; i++) {
-    const lat = b.minLat + ((b.maxLat - b.minLat) * i) / latSteps;
-    L.polyline(
-      [
-        [lat, b.minLng],
-        [lat, b.maxLng],
-      ],
-      { color: 'rgba(148,163,184,0.28)', weight: 1, dashArray: '4 4' }
-    ).addTo(group);
+  // Subtle schematic grid
+  for (let i = 1; i < 6; i++) {
+    const lat = b.minLat + ((b.maxLat - b.minLat) * i) / 6;
+    L.polyline([[lat, b.minLng], [lat, b.maxLng]], {
+      color: 'rgba(148,163,184,0.16)',
+      weight: 1,
+      dashArray: '4 4',
+    }).addTo(group);
   }
-  for (let j = 1; j < lngSteps; j++) {
-    const lng = b.minLng + ((b.maxLng - b.minLng) * j) / lngSteps;
-    L.polyline(
-      [
-        [b.minLat, lng],
-        [b.maxLat, lng],
-      ],
-      { color: 'rgba(148,163,184,0.28)', weight: 1, dashArray: '4 4' }
-    ).addTo(group);
+  for (let j = 1; j < 6; j++) {
+    const lng = b.minLng + ((b.maxLng - b.minLng) * j) / 6;
+    L.polyline([[b.minLat, lng], [b.maxLat, lng]], {
+      color: 'rgba(148,163,184,0.16)',
+      weight: 1,
+      dashArray: '4 4',
+    }).addTo(group);
   }
 
-  // Label schematic zones clearly
+  // Schematic Demo Corridors (independently created visual guides)
+  const corridors = [
+    { name: 'Market Main Road', pts: [[12.9765, 77.6290], [12.9785, 77.6380]] },
+    { name: '100ft Corridor', pts: [[12.9700, 77.6348], [12.9845, 77.6352]] },
+    { name: 'Civic & Clinic Avenue', pts: [[12.9760, 77.6380], [12.9835, 77.6460]] },
+    { name: 'Peripheral Cross Road', pts: [[12.9710, 77.6395], [12.9748, 77.6505]] },
+  ];
+  for (const c of corridors) {
+    L.polyline(c.pts, { color: 'rgba(56,189,248,0.42)', weight: 3 })
+      .bindTooltip(c.name, { sticky: true })
+      .addTo(group);
+  }
+
+  // Zone Labels
   const zoneLabels = [
-    [12.9785, 77.6345, 'Zone A: Market & Transit Corridor (Schematic)'],
-    [12.9810, 77.6415, 'Zone B: Civic & Clinic Precinct (Schematic)'],
-    [12.9720, 77.6455, 'Zone C: Peripheral Low-Reporting Belt (Schematic)'],
+    [12.9828, 77.6325, 'Zone A: Market & Transit'],
+    [12.9838, 77.6425, 'Zone B: Civic & Clinic'],
+    [12.9698, 77.6455, 'Zone C: Peripheral Belt'],
   ];
   for (const [zLat, zLng, txt] of zoneLabels) {
-    L.circleMarker([zLat, zLng], { radius: 2, opacity: 0, fillOpacity: 0 })
-      .bindTooltip(txt, { permanent: true, direction: 'center', opacity: 0.78 })
+    L.circleMarker([zLat, zLng], { radius: 1, opacity: 0, fillOpacity: 0 })
+      .bindTooltip(txt, { permanent: true, direction: 'center', opacity: 0.85 })
       .addTo(group);
   }
 
@@ -147,106 +132,21 @@ export function drawLocalSchematicWardOverlay(map, ward) {
 }
 
 /**
- * Attaches a policy-compliant basemap to a Leaflet map with an automatic
- * tile-error circuit breaker that halts failing requests and falls back to
- * the local schematic ward map without breaking UI or navigation.
+ * Attaches the clean no-key Demonstration Ward View by default.
+ * Never loads CARTO or blocked OSM tile images.
  */
-export async function attachPolicyCompliantBasemap(
-  map,
-  ward,
-  {
-    preferredProvider = null,
-    onStatusChange = null,
-  } = {}
-) {
+export async function attachWardVisualization(map, ward, { onStatusChange = null } = {}) {
   const cfg = await getPublicMapConfig();
-  const theme = document.documentElement.getAttribute('data-theme') || 'dark';
-  let providerKey = preferredProvider || cfg.mapProvider || (theme === 'light' ? 'carto_light' : 'carto_dark');
+  drawDemonstrationWardView(map, ward);
 
-  if (providerKey === 'google_maps' && !cfg.googleMapsEnabled) {
-    if (onStatusChange) {
-      onStatusChange({
-        status: 'fallback',
-        provider: 'carto_dark',
-        message: 'Google Maps API key not configured; using authorized CARTO/OSM basemap.',
-      });
-    }
-    providerKey = theme === 'light' ? 'carto_light' : 'carto_dark';
-  }
-
-  let activeTileLayer = null;
-  let schematicLayer = null;
-  let errorCount = 0;
-  let halted = false;
-
-  const activateSchematic = (reason) => {
-    if (activeTileLayer) {
-      try {
-        map.removeLayer(activeTileLayer);
-      } catch (_e) {}
-      activeTileLayer = null;
-    }
-    if (!schematicLayer) {
-      schematicLayer = drawLocalSchematicWardOverlay(map, ward);
-    }
-    if (onStatusChange) {
-      onStatusChange({
-        status: 'schematic_fallback',
-        provider: 'schematic',
-        message: reason || 'External map unavailable — Local Schematic Ward Map active (demo GeoJSON).',
-      });
-    }
+  const info = {
+    status: 'schematic_demo',
+    provider: cfg.googleMapsEnabled && cfg.mapProvider === 'google_maps' ? 'google_maps_optional' : 'demo_ward_view',
+    message: 'Demonstration Ward View (No-Key Mode — not a live street map). Use "Open in Google Maps" for street-level view and directions.',
   };
 
-  if (providerKey === 'schematic') {
-    activateSchematic('Local Schematic Ward Map selected (no external tile requests).');
-    return { provider: 'schematic', activateSchematic };
-  }
-
-  const spec = TILE_PROVIDERS[providerKey] || TILE_PROVIDERS.carto_dark;
-  activeTileLayer = L.tileLayer(spec.url, spec.options);
-
-  activeTileLayer.on('tileerror', () => {
-    if (halted) return;
-    errorCount += 1;
-    // Circuit breaker: stop requesting tiles after 3 errors to avoid spamming 403/network errors
-    if (errorCount >= 3) {
-      halted = true;
-      activateSchematic(
-        `Map tile provider (${spec.label}) blocked or unreachable. Switched to Local Schematic Ward Map; manual coordinates, landmarks, and Google Maps links remain active.`
-      );
-    }
-  });
-
-  activeTileLayer.on('load', () => {
-    if (!halted && onStatusChange) {
-      onStatusChange({
-        status: 'ok',
-        provider: providerKey,
-        message: `${spec.label} active`,
-      });
-    }
-  });
-
-  activeTileLayer.addTo(map);
   if (onStatusChange) {
-    onStatusChange({
-      status: 'ok',
-      provider: providerKey,
-      message: `${spec.label} active`,
-    });
+    onStatusChange(info);
   }
-
-  return {
-    provider: providerKey,
-    activateSchematic,
-    destroy: () => {
-      if (activeTileLayer) {
-        try { map.removeLayer(activeTileLayer); } catch (_e) {}
-      }
-      if (schematicLayer) {
-        try { map.removeLayer(schematicLayer); } catch (_e) {}
-      }
-    },
-  };
+  return info;
 }

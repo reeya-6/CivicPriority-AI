@@ -6,138 +6,106 @@
   <title>CivicPriority AI — Beyond complaints. Before failures.</title>
   <link rel="stylesheet" href="/css/styles.css" />
   <script src="/vendor/lucide/lucide.min.js"></script>
-  <script src="/vendor/gsap/gsap.min.js"></script>
 </head>
 <body class="landing-body">
-  <div class="cursor-grid-reveal" id="cursorGrid" aria-hidden="true"></div>
-
   <div class="landing-shell">
     <nav class="landing-nav">
       <div class="brand-lockup">
         <div class="brand-mark">CP</div>
         <div>
           <strong style="font-size:16px;">CivicPriority AI</strong>
-          <div style="font-size:11px;color:var(--text-muted);">Beyond complaints. Before failures.</div>
+          <div style="font-size:11.5px;color:var(--text-muted);">Beyond complaints. Before failures.</div>
         </div>
       </div>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+        <a class="btn btn-sm" href="#aboutProject">About the Project</a>
         <button class="btn btn-sm" id="btnToggleTheme">Light / Dark</button>
-        <button class="btn btn-sm" id="btnOpenAuth">Sign In / Register</button>
-        <a class="btn btn-primary btn-sm" href="/app.html">Open Workspace</a>
+        <button class="btn btn-sm btn-primary" id="btnOpenAuth">Sign In / Register</button>
       </div>
     </nav>
 
-    <section class="hero-grid">
-      <div class="hero-copy reveal-section">
-        <span class="badge badge-info">Evidence-Based Public-Infrastructure Maintenance</span>
-        <h1 class="hero-title">
-          Beyond complaints.<br />
-          <span style="color:var(--accent-teal);">Before failures.</span>
-        </h1>
-        <p style="color:var(--text-secondary);max-width:60ch;margin-bottom:18px;">
-          An intelligent municipal decision-support prototype built for Indian local governance.
-          Combines <strong>GeoVerify</strong> incident-site location intelligence, explainable
-          <strong>Random Forest + SHAP</strong> priority triage, deterministic emergency safety overrides,
-          and <strong>Silent Zone Intelligence</strong> to surface overdue infrastructure even where zero citizen complaints exist.
-        </p>
-        <div class="notice-banner" style="margin-bottom:18px;">
-          <strong>Synthetic Demonstration Scope:</strong> Features a fictional demonstration ward in Karnataka
-          (<em>Ward 42 — Indiranagar-East Demo Ward</em>) with synthetic data. Does not claim nationwide live coverage or structural safety certification.
-        </div>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;">
-          <button class="btn btn-primary" data-demo-login="ward_officer">Launch Ward Officer Command Center</button>
-          <button class="btn" data-demo-login="citizen">Citizen Portal (GeoVerify Demo)</button>
-          <button class="btn" data-demo-login="field_worker">Field Worker Portal</button>
-        </div>
-      </div>
+    <!-- Main Hero -->
+    <section style="padding:36px 0 24px;max-width:860px;">
+      <span class="badge badge-info">Demonstration Prototype (Uses Sample Ward Data)</span>
+      <h1 class="hero-title" style="margin-top:12px;">
+        CivicPriority AI<br />
+        <span style="color:var(--accent-teal);font-size:0.75em;">Beyond complaints. Before failures.</span>
+      </h1>
+      <p style="color:var(--text-secondary);font-size:16px;line-height:1.65;max-width:66ch;margin:0 0 22px;">
+        CivicPriority AI helps municipal authorities identify public infrastructure problems, decide which problems need urgent attention and inspect neglected infrastructure before serious accidents occur.
+      </p>
 
-      <div class="hero-visual-box reveal-section" id="heroCanvasWrap">
-        <!-- Optional Three.js abstract civic network canvas with static SVG fallback -->
-        <svg id="heroFallbackSvg" width="100%" height="100%" viewBox="0 0 420 300" aria-label="Abstract municipal infrastructure grid">
-          <defs>
-            <linearGradient id="gTeal" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stop-color="#14b8a6" stop-opacity="0.8"/>
-              <stop offset="100%" stop-color="#06b6d4" stop-opacity="0.25"/>
-            </linearGradient>
-          </defs>
-          <g stroke="rgba(148,163,184,0.22)" stroke-width="1">
-            <line x1="30" y1="70" x2="390" y2="70" />
-            <line x1="30" y1="150" x2="390" y2="150" />
-            <line x1="30" y1="230" x2="390" y2="230" />
-            <line x1="90" y1="30" x2="90" y2="270" />
-            <line x1="210" y1="30" x2="210" y2="270" />
-            <line x1="330" y1="30" x2="330" y2="270" />
-          </g>
-          <rect x="75" y="55" width="30" height="30" rx="6" fill="url(#gTeal)"/>
-          <circle cx="210" cy="150" r="16" fill="#ef4444" opacity="0.85"/>
-          <circle cx="330" cy="70" r="12" fill="#a855f7" opacity="0.85"/>
-          <circle cx="90" cy="230" r="11" fill="#eab308" opacity="0.85"/>
-          <circle cx="330" cy="230" r="11" fill="#22c55e" opacity="0.85"/>
-          <path d="M90 70 L210 150 L330 70 M210 150 L90 230 M210 150 L330 230" stroke="#14b8a6" stroke-width="2" fill="none" stroke-dasharray="4 4"/>
-        </svg>
-        <canvas id="heroThreeCanvas" class="hidden" style="width:100%;height:100%;display:block;"></canvas>
-        <div class="hero-visual-caption">
-          Abstract infrastructure topology visualization (decorative only — GIS coordinates live inside Ward 42 map).
-        </div>
+      <!-- Three Large Role Buttons -->
+      <div class="demo-creds-grid" style="margin-bottom:24px;">
+        <button class="card btn" style="flex-direction:column;align-items:flex-start;padding:18px;text-align:left;gap:6px;border-color:var(--border-accent);" data-demo-login="citizen">
+          <span class="badge badge-low">For Citizens</span>
+          <strong style="font-size:16px;color:var(--text-primary);">Citizen Portal</strong>
+          <span style="font-size:12.5px;color:var(--text-muted);font-weight:400;">Report a road, drain, water, streetlight, or building issue and track progress.</span>
+        </button>
+
+        <button class="card btn" style="flex-direction:column;align-items:flex-start;padding:18px;text-align:left;gap:6px;border-color:var(--border-accent);" data-demo-login="ward_officer">
+          <span class="badge badge-info">For Municipal Staff</span>
+          <strong style="font-size:16px;color:var(--text-primary);">Municipal Officer Portal</strong>
+          <span style="font-size:12.5px;color:var(--text-muted);font-weight:400;">Review urgent problems, schedule preventive inspections, and assign workers.</span>
+        </button>
+
+        <button class="card btn" style="flex-direction:column;align-items:flex-start;padding:18px;text-align:left;gap:6px;border-color:var(--border-accent);" data-demo-login="field_worker">
+          <span class="badge badge-proactive">For Field Staff</span>
+          <strong style="font-size:16px;color:var(--text-primary);">Field Worker Portal</strong>
+          <span style="font-size:12.5px;color:var(--text-muted);font-weight:400;">View assigned repairs and inspections, get directions, and upload repair photos.</span>
+        </button>
       </div>
     </section>
 
-    <section class="reveal-section" style="margin-top:20px;">
-      <h2 style="margin:0 0 6px;font-size:18px;">Five Municipal Infrastructure Domains + Manual Review Intake</h2>
-      <p style="margin:0;color:var(--text-muted);font-size:13px;">Category-specific observation schemas prevent missing context and route unusual defects safely.</p>
+    <!-- Five Infrastructure Categories -->
+    <section style="margin-top:8px;">
+      <h2 style="margin:0 0 6px;font-size:17px;">Infrastructure Covered</h2>
       <div class="category-grid">
-        <div class="card">
-          <span class="badge badge-high">Roads</span>
-          <h3 style="margin:10px 0 4px;font-size:14px;">Carriageways & Footpaths</h3>
-          <p style="margin:0;font-size:12px;color:var(--text-muted);">Pothole dimensions, traffic & pedestrian exposure, step-free walkway continuity.</p>
+        <div class="card" style="display:flex;align-items:center;gap:12px;">
+          <i data-lucide="route" style="color:var(--prio-high);width:24px;height:24px;flex-shrink:0;"></i>
+          <div><strong>Roads</strong><div style="font-size:12px;color:var(--text-muted);">Potholes & footpaths</div></div>
         </div>
-        <div class="card">
-          <span class="badge badge-critical">Drainage</span>
-          <h3 style="margin:10px 0 4px;font-size:14px;">Stormwater & Culverts</h3>
-          <p style="margin:0;font-size:12px;color:var(--text-muted);">Missing covers in pedestrian crossings, silt blockage, monsoon overflow.</p>
+        <div class="card" style="display:flex;align-items:center;gap:12px;">
+          <i data-lucide="waves" style="color:var(--prio-critical);width:24px;height:24px;flex-shrink:0;"></i>
+          <div><strong>Drainage</strong><div style="font-size:12px;color:var(--text-muted);">Blockages & missing covers</div></div>
         </div>
-        <div class="card">
-          <span class="badge badge-info">Water Networks</span>
-          <h3 style="margin:10px 0 4px;font-size:14px;">Mains & Standposts</h3>
-          <p style="margin:0;font-size:12px;color:var(--text-muted);">Pressurized leaks, supply disruption, turbidity/contamination flags, clinic dependency.</p>
+        <div class="card" style="display:flex;align-items:center;gap:12px;">
+          <i data-lucide="droplets" style="color:var(--accent-cyan);width:24px;height:24px;flex-shrink:0;"></i>
+          <div><strong>Water Supply</strong><div style="font-size:12px;color:var(--text-muted);">Leaks & supply disruption</div></div>
         </div>
-        <div class="card">
-          <span class="badge badge-medium">Streetlights</span>
-          <h3 style="margin:10px 0 4px;font-size:14px;">Poles & Electrical Safety</h3>
-          <p style="margin:0;font-size:12px;color:var(--text-muted);">Exposed live wire triggers, pole integrity, nighttime school/transit visibility.</p>
+        <div class="card" style="display:flex;align-items:center;gap:12px;">
+          <i data-lucide="lightbulb" style="color:var(--prio-medium);width:24px;height:24px;flex-shrink:0;"></i>
+          <div><strong>Streetlights</strong><div style="font-size:12px;color:var(--text-muted);">Outages & wire hazards</div></div>
         </div>
-        <div class="card">
-          <span class="badge badge-proactive">Public Buildings</span>
-          <h3 style="margin:10px 0 4px;font-size:14px;">Clinics, Schools & Libraries</h3>
-          <p style="margin:0;font-size:12px;color:var(--text-muted);">Step-free entrance accessibility, overdue inspection tracking, condition history.</p>
+        <div class="card" style="display:flex;align-items:center;gap:12px;">
+          <i data-lucide="building-2" style="color:var(--prio-proactive);width:24px;height:24px;flex-shrink:0;"></i>
+          <div><strong>Public Buildings</strong><div style="font-size:12px;color:var(--text-muted);">Clinics, schools & access</div></div>
         </div>
       </div>
     </section>
 
-    <section class="reveal-section" style="margin-top:30px;">
-      <h2 style="margin:0 0 6px;font-size:18px;">Hackathon Demo Credentials (Role-Based Access)</h2>
-      <div class="demo-creds-grid">
-        <div class="card">
-          <strong style="color:var(--accent-cyan);">Ward Officer</strong>
-          <div style="font-family:var(--font-mono);font-size:12px;margin:6px 0;">
-            officer@civicpriority.demo<br />DemoOfficer@123
-          </div>
-          <button class="btn btn-primary btn-sm" data-demo-login="ward_officer">Login as Ward Officer</button>
+    <!-- Separate About the Project Section -->
+    <section id="aboutProject" class="card" style="margin-top:34px;">
+      <h2 style="margin:0 0 10px;font-size:17px;">About the Project</h2>
+      <p style="color:var(--text-secondary);margin:0 0 12px;">
+        Ordinary complaint portals only react when many people complain. CivicPriority AI uses transparent safety rules, a Random Forest priority model trained on synthetic scenarios, and <strong>Preventive Inspections</strong> to flag overdue public infrastructure even when zero complaints have been filed.
+      </p>
+      <div class="grid-3">
+        <div>
+          <strong>Demo Officer Login</strong>
+          <div style="font-family:var(--font-mono);font-size:12px;color:var(--text-muted);">officer@civicpriority.demo<br/>DemoOfficer@123</div>
         </div>
-        <div class="card">
-          <strong style="color:var(--accent-teal);">Citizen</strong>
-          <div style="font-family:var(--font-mono);font-size:12px;margin:6px 0;">
-            citizen@civicpriority.demo<br />DemoCitizen@123
-          </div>
-          <button class="btn btn-sm" data-demo-login="citizen">Login as Citizen</button>
+        <div>
+          <strong>Demo Citizen Login</strong>
+          <div style="font-family:var(--font-mono);font-size:12px;color:var(--text-muted);">citizen@civicpriority.demo<br/>DemoCitizen@123</div>
         </div>
-        <div class="card">
-          <strong style="color:#d8b4fe;">Field Worker</strong>
-          <div style="font-family:var(--font-mono);font-size:12px;margin:6px 0;">
-            worker1@civicpriority.demo<br />DemoWorker@123
-          </div>
-          <button class="btn btn-sm" data-demo-login="field_worker">Login as Field Worker</button>
+        <div>
+          <strong>Demo Field Worker Login</strong>
+          <div style="font-family:var(--font-mono);font-size:12px;color:var(--text-muted);">worker1@civicpriority.demo<br/>DemoWorker@123</div>
         </div>
+      </div>
+      <div class="notice-banner" style="margin-top:12px;">
+        <strong>Note:</strong> All ward maps, assets, and complaints shown in this prototype use fictional demonstration data for Ward 42 (Karnataka). It does not certify structural safety or represent live municipal records.
       </div>
     </section>
   </div>
