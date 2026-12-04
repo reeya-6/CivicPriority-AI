@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-04T11:52:05.571828+00:00",
+  "generated_at": "2026-12-04T13:31:30.502145+00:00",
   "dataset_disclaimer": "All metrics are computed on held-out synthetic scenarios generated under documented engineering assumptions. Performance on synthetic labels does NOT establish real-world municipal effectiveness.",
   "split_sizes": {
     "total": 7500,
@@ -10,8 +10,62 @@
   },
   "random_forest": {
     "version": "rf-civicpriority-v1.0",
+    "train": {
+      "accuracy": 0.9255,
+      "balanced_accuracy": 0.9242,
+      "macro_precision": 0.9329,
+      "macro_recall": 0.9242,
+      "macro_f1": 0.9267,
+      "critical_recall": 0.9198,
+      "per_class_recall": {
+        "Critical": 0.9198,
+        "High": 0.9123,
+        "Medium": 0.9745,
+        "Low": 0.8903
+      },
+      "per_class_f1": {
+        "Critical": 0.9467,
+        "High": 0.9029,
+        "Medium": 0.9153,
+        "Low": 0.942
+      },
+      "confusion_matrix_labels": [
+        "Critical",
+        "High",
+        "Medium",
+        "Low"
+      ],
+      "confusion_matrix": [
+        [
+          1331,
+          115,
+          1,
+          0
+        ],
+        [
+          34,
+          1186,
+          80,
+          0
+        ],
+        [
+          0,
+          26,
+          994,
+          0
+        ],
+        [
+          0,
+          0,
+          77,
+          625
+        ]
+      ],
+      "test_samples": 4469
+    },
     "validation": {
       "accuracy": 0.8324,
+      "balanced_accuracy": 0.829,
       "macro_precision": 0.8467,
       "macro_recall": 0.829,
       "macro_f1": 0.8333,
@@ -21,6 +75,12 @@
         "High": 0.731,
         "Medium": 0.8478,
         "Low": 0.8252
+      },
+      "per_class_f1": {
+        "Critical": 0.932,
+        "High": 0.7518,
+        "Medium": 0.7513,
+        "Low": 0.8982
       },
       "confusion_matrix_labels": [
         "Critical",
@@ -58,6 +118,7 @@
     },
     "test": {
       "accuracy": 0.8132,
+      "balanced_accuracy": 0.8227,
       "macro_precision": 0.8348,
       "macro_recall": 0.8227,
       "macro_f1": 0.8234,
@@ -67,6 +128,12 @@
         "High": 0.7046,
         "Medium": 0.8906,
         "Low": 0.8402
+      },
+      "per_class_f1": {
+        "Critical": 0.8814,
+        "High": 0.7333,
+        "Medium": 0.7724,
+        "Low": 0.9064
       },
       "confusion_matrix_labels": [
         "Critical",
@@ -105,8 +172,62 @@
   },
   "decision_tree": {
     "version": "dt-baseline-v1.0",
+    "train": {
+      "accuracy": 0.7756,
+      "balanced_accuracy": 0.785,
+      "macro_precision": 0.7847,
+      "macro_recall": 0.785,
+      "macro_f1": 0.784,
+      "critical_recall": 0.8535,
+      "per_class_recall": {
+        "Critical": 0.8535,
+        "High": 0.6523,
+        "Medium": 0.7412,
+        "Low": 0.8932
+      },
+      "per_class_f1": {
+        "Critical": 0.8731,
+        "High": 0.6677,
+        "Medium": 0.6949,
+        "Low": 0.9002
+      },
+      "confusion_matrix_labels": [
+        "Critical",
+        "High",
+        "Medium",
+        "Low"
+      ],
+      "confusion_matrix": [
+        [
+          1235,
+          193,
+          19,
+          0
+        ],
+        [
+          136,
+          848,
+          311,
+          5
+        ],
+        [
+          11,
+          194,
+          756,
+          59
+        ],
+        [
+          0,
+          5,
+          70,
+          627
+        ]
+      ],
+      "test_samples": 4469
+    },
     "validation": {
       "accuracy": 0.7367,
+      "balanced_accuracy": 0.7442,
       "macro_precision": 0.745,
       "macro_recall": 0.7442,
       "macro_f1": 0.7423,
@@ -116,6 +237,12 @@
         "High": 0.5402,
         "Medium": 0.6955,
         "Low": 0.878
+      },
+      "per_class_f1": {
+        "Critical": 0.8724,
+        "High": 0.576,
+        "Medium": 0.6263,
+        "Low": 0.8944
       },
       "confusion_matrix_labels": [
         "Critical",
@@ -153,6 +280,7 @@
     },
     "test": {
       "accuracy": 0.7194,
+      "balanced_accuracy": 0.736,
       "macro_precision": 0.7293,
       "macro_recall": 0.736,
       "macro_f1": 0.7311,
@@ -162,6 +290,12 @@
         "High": 0.5717,
         "Medium": 0.6813,
         "Low": 0.8721
+      },
+      "per_class_f1": {
+        "Critical": 0.8314,
+        "High": 0.6009,
+        "Medium": 0.6237,
+        "Low": 0.8682
       },
       "confusion_matrix_labels": [
         "Critical",

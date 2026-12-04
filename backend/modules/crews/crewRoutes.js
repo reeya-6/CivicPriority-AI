@@ -77,9 +77,13 @@ router.patch('/crews/:id/status', requireAuth, requireRole('ward_officer'), asyn
   }
 });
 
-router.post('/crews/schedule-recommendations', requireAuth, requireRole('ward_officer'), async (_req, res) => {
+router.post('/crews/schedule-recommendations', requireAuth, requireRole('ward_officer'), async (req, res) => {
   try {
-    const schedule = await computeGreedyCrewSchedule();
+    const schedule = await computeGreedyCrewSchedule({
+      budgetLimitInr: req.body && req.body.budgetLimitInr !== undefined ? req.body.budgetLimitInr : null,
+      hoursMultiplier: req.body && req.body.hoursMultiplier !== undefined ? Number(req.body.hoursMultiplier) : 1.0,
+      unavailableCrewCodes: req.body && Array.isArray(req.body.unavailableCrewCodes) ? req.body.unavailableCrewCodes : [],
+    });
     res.json(schedule);
   } catch (err) {
     res.status(500).json({ error: err.message || 'Failed to generate crew schedule.' });
@@ -98,6 +102,7 @@ router.post('/crews/assign', requireAuth, requireRole('ward_officer'), async (re
       estimatedDurationHours: Number(req.body.estimatedDurationHours || 2.5),
       estimatedCostInr: Number(req.body.estimatedCostInr || 6500),
       scheduledFor: req.body.scheduledFor || null,
+      allowConcurrentOverride: Boolean(req.body.allowConcurrentOverride),
       officerUser: req.user,
       ipAddress: req.ip,
     });

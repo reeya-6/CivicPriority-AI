@@ -18,6 +18,8 @@ const spatialRoutes = require('./modules/spatial/spatialRoutes');
 const crewRoutes = require('./modules/crews/crewRoutes');
 const auditRoutes = require('./modules/audit/auditRoutes');
 const nagrikMitraRoutes = require('./modules/assistant/nagrikMitraRoutes');
+const assetRoutes = require('./modules/assets/assetRoutes');
+const reminderRoutes = require('./modules/reminders/reminderRoutes');
 
 function createApp() {
   const app = express();
@@ -28,7 +30,9 @@ function createApp() {
 
   app.use(
     helmet({
-      contentSecurityPolicy: false, // Frontend loads local /vendor ES modules & Leaflet tiles
+      contentSecurityPolicy: false,
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
     })
   );
   app.use(express.json({ limit: '2mb' }));
@@ -63,6 +67,16 @@ function createApp() {
     });
   });
 
+  // Public non-secret client configuration (map provider & Google Maps public key if configured)
+  app.get('/api/config/public', (_req, res) => {
+    res.json({
+      demoWardCode: config.demoWardCode,
+      mapProvider: config.maps.provider,
+      googleMapsEnabled: Boolean(config.maps.googleMapsApiKey),
+      googleMapsApiKey: config.maps.googleMapsApiKey || null,
+    });
+  });
+
   // Module routes
   app.use('/api/auth', authRoutes);
   app.use('/api', geoRoutes);
@@ -74,6 +88,8 @@ function createApp() {
   app.use('/api', crewRoutes);
   app.use('/api', auditRoutes);
   app.use('/api/assistant', nagrikMitraRoutes);
+  app.use('/api/assets', assetRoutes);
+  app.use('/api/reminders', reminderRoutes);
 
   // Role-gated verification probe for Phase 1 RBAC
   app.get('/api/officer/ping', requireAuth, requireRole('ward_officer'), (req, res) => {

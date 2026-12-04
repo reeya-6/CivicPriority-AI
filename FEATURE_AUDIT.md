@@ -1,0 +1,36 @@
+# CivicPriority AI — Complete Feature Audit (Baseline Checkpoint `aadaf97`)
+
+**Audit Date:** 2026-12-04  
+**Baseline Stack:** HTML5/CSS3/ES Modules + Leaflet + Chart.js + GSAP + Three.js | Node.js + Express + MySQL2 (`mysql-memory-server` / MySQL 8.0) | Python 3.15 + FastAPI + Scikit-learn + SHAP + Joblib.
+
+---
+
+## 1. Feature-by-Feature Audit Matrix
+
+| Feature | Source Files & APIs | DB Tables | Audit Status | Exact Root Cause / Findings |
+|---|---|---|---|---|
+| **Authentication & RBAC** | `backend/modules/auth/authRoutes.js`, `backend/middleware/auth.js`, `csrf.js` | `users`, `audit_logs` | **Fully functional** | `bcrypt` hashing, session regeneration, CSRF tokens, and role checks (`citizen`, `ward_officer`, `field_worker`) work cleanly. |
+| **Citizen Portal & Navigation** | `frontend/js/citizenPortal.js`, `frontend/app.html` | `incidents`, `citizen_reports`, `incident_locations`, `evidence` | **Broken (Map + Nav)** | 1) OSM tiles return HTTP **403 Access Blocked** because `helmet()` sets `Referrer-Policy: no-referrer`, stripping the `Referer` header required by OSM Tile Usage Policy. 2) `#btnToggleNav` hamburger has no click handler or sidebar in Citizen Portal. |
+| **Field Worker Portal & Navigation** | `frontend/js/workerPortal.js`, `backend/modules/crews/crewRoutes.js` | `task_assignments`, `repair_records`, `inspection_records`, `evidence` | **Broken (Nav + Map + Button)** | 1) `#btnToggleNav` hamburger has **no event listener** and no sidebar/back-navigation drawer in Worker Portal. 2) OSM tiles return HTTP **403**. 3) `[data-record-insp]` proactive inspection button has **no click listener** wired. 4) Lacks Google Maps external navigation links. |
+| **Municipal Intelligence Map** | `frontend/js/officerCommandCenter.js`, `backend/modules/spatial/spatialService.js` | `incidents`, `incident_locations`, `infrastructure_assets`, `task_assignments` | **Broken (Tiles)** | OSM tiles return HTTP **403** (`Referrer-Policy: no-referrer`). Lacks configurable map provider abstraction (Carto/OSM/Google Maps JS API), tile-error circuit breaker, and "Open in Google Maps" links. |
+| **Complaint Registration & GeoVerify** | `backend/modules/reporting/reportingRoutes.js`, `geoVerifyService.js`, `geocodingService.js`, `utils/exif.js` | `incidents`, `citizen_reports`, `incident_locations`, `location_verifications`, `evidence` | **Fully functional** (backend) | Methods A–E, outside-ward preservation, EXIF GPS extraction & public EXIF stripping, `other_unknown` manual review routing, and throttled Nominatim with fallback work. |
+| **Infrastructure Digital Registry** | `backend/modules/proactive/silentZoneService.js` | `infrastructure_assets`, `inspection_records` | **Partially functional** | 30 seeded assets exist, but lacks dedicated Asset Registry UI/API for creating/editing assets, worker new-asset registration, and CSV import with duplicate validation. |
+| **Silent Zones & Proactive Scheduling** | `backend/modules/proactive/silentZoneService.js`, `proactiveRoutes.js` | `infrastructure_assets`, `inspection_recommendations`, `task_assignments` | **Partially functional** | Zero-complaint overdue `AST-PB-001` works, but lacks duplicate task prevention when an active unresolved inspection exists and lacks the 5-way distinction (`verified_maintenance_risk`, `potential_risk_investigation`, `inspection_coverage_gap`, `insufficient_information`, `routine_monitoring`). |
+| **Data Reliability & Freshness Engine** | `incidents.evidence_status` | `incidents`, `evidence` | **Not implemented** | Only stores basic `evidence_status` string; lacks separate reliability score/categories (`Field verified`, `Supported by evidence`, `Citizen reported`, `Unverified`, `Outdated`, `Insufficient information`, `Conflicting evidence`) and explicit `"Insufficient data — physical inspection required"` flag. |
+| **Machine Learning & SHAP** | `ml_service/generate_dataset.py`, `train_models.py`, `app.py`, `backend/modules/ai/mlClient.js` | `model_versions`, `priority_predictions` | **Partially functional** | RF + DT trained on 7,500 synthetic rows, SHAP TreeExplainer & Haversine DBSCAN execute via FastAPI, and rule fallback works; lacks `balanced_accuracy`, per-class F1, and a **Model Health & Validation** dashboard with live "Run Model Test" probe. |
+| **Explainable Priority & Safety Overrides** | `backend/modules/safety/safetyEngine.js`, `priorityEngine.js` | `priority_decisions`, `priority_predictions` | **Fully functional** (core) | 9-step hybrid engine separates ML priority, safety rules, and `days_unresolved` tie-breaker (excluding `report_count`). Needs explicit weighted-score breakdown & configurable thresholds. |
+| **What-If Simulator** | `backend/modules/priority/priorityRoutes.js`, `officerCommandCenter.js` | Read-only over `incidents` | **Partially functional** | Clinic entrance accessibility simulator works without DB mutation; lacks budget/workforce/rainfall/deterioration/overdue/equipment scenario exploration. |
+| **Crew Management & Repair Workflow** | `backend/modules/crews/crewService.js`, `crewRoutes.js` | `maintenance_crews`, `task_assignments`, `repair_records` | **Partially functional** | Greedy assignment and officer-only verification gate work; lacks simultaneous conflicting assignment guard and budget-aware selected vs deferred explanation UI. |
+| **Audit & Fairness** | `backend/modules/audit/auditRoutes.js`, `auditService.js` | `officer_overrides`, `audit_logs` | **Fully functional** (core) | Immutable `audit_logs` and required override justification work; needs persistent restart-safe reminder/escalation scheduler (`reminders` table). |
+| **Offline Drafts & Kannada i18n** | — | — | **Not implemented** | No IndexedDB offline draft queue or English/Kannada UI translation layer yet. |
+
+---
+
+## 2. Machine Learning Audit Summary
+
+| Algorithm | Implementation File | Dataset Source | Target | Model Artifact | Backend Endpoint | Frontend Integration | Limitations |
+|---|---|---|---|---|---|---|---|
+| **Random Forest Classifier** | `ml_service/train_models.py` | Synthetic (`ml_service/data/synthetic_incidents.csv`, 7,500 rows, seed 42) | `priority_label` (`Critical`, `High`, `Medium`, `Low`) | `ml_service/artifacts/rf_bundle.joblib` | `POST /predict`, `POST /explain` (via Node `/api/priority/*`) | Right Inspector Drawer + AI Analysis | Trained on synthetic engineering scenarios; **real-world validation pending**. |
+| **Decision Tree Classifier** | `ml_service/train_models.py` | Same 7,500-row synthetic split (group-isolated) | `priority_label` | `ml_service/artifacts/dt_bundle.joblib` | `GET /models/comparison` | AI Analysis comparison chart & tree preview | Depth-8 baseline for comparison only; synthetic labels only. |
+| **SHAP TreeExplainer** | `ml_service/app.py` | Same preprocessed feature vector | Local feature contributions for predicted class | Computed live on `rf_bundle.joblib` | `POST /explain` | Horizontal bar chart in Inspector | Unavailable when ML service is offline (honest fallback notice shown). |
+| **DBSCAN (Haversine)** | `ml_service/app.py` & `spatialService.js` | Active verified/confirmed `incidents` coords in radians | Spatial cluster labels | Stateless fit per query | `POST /api/spatial/dbscan` | Intelligence Map Layer 4 & AI Analysis | Identifies spatial concentration only, not defect causation. |

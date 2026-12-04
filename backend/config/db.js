@@ -130,6 +130,17 @@ async function applySchema() {
   });
   try {
     await conn.query(rawSql);
+    // Backward-compatible migration: ensure client_draft_id column exists on pre-existing DBs
+    const [cols] = await conn.query(
+      `SELECT COLUMN_NAME FROM information_schema.COLUMNS
+       WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'incidents' AND COLUMN_NAME = 'client_draft_id'`,
+      [connCfg.database]
+    );
+    if (cols.length === 0) {
+      await conn.query(
+        `ALTER TABLE incidents ADD COLUMN client_draft_id VARCHAR(80) NULL UNIQUE AFTER is_fictional_demo`
+      );
+    }
   } finally {
     await conn.end();
   }

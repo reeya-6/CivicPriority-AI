@@ -108,6 +108,7 @@ CREATE TABLE IF NOT EXISTS incidents (
   citizen_feedback_rating TINYINT UNSIGNED NULL,
   citizen_feedback_notes TEXT NULL,
   is_fictional_demo TINYINT(1) NOT NULL DEFAULT 1,
+  client_draft_id VARCHAR(80) NULL UNIQUE,
   reported_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   resolved_at DATETIME NULL,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -399,6 +400,30 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   INDEX idx_audit_action (action_type),
   INDEX idx_audit_created (created_at),
   CONSTRAINT fk_audit_actor FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS reminders (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  reminder_key VARCHAR(120) NOT NULL UNIQUE,
+  reminder_type ENUM(
+    'OVERDUE_INSPECTION',
+    'UNRESOLVED_HIGH_PRIORITY',
+    'PENDING_VERIFICATION',
+    'EXPIRED_TASK_DEADLINE',
+    'OUTDATED_ASSET_DATA',
+    'REPEATED_DEFECT'
+  ) NOT NULL,
+  severity ENUM('low', 'medium', 'high', 'critical') NOT NULL DEFAULT 'medium',
+  title VARCHAR(220) NOT NULL,
+  detail TEXT NOT NULL,
+  entity_type VARCHAR(60) NOT NULL,
+  entity_id BIGINT UNSIGNED NULL,
+  status ENUM('active', 'acknowledged', 'resolved') NOT NULL DEFAULT 'active',
+  acknowledged_by_user_id BIGINT UNSIGNED NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_reminders_status (status, severity),
+  CONSTRAINT fk_rem_user FOREIGN KEY (acknowledged_by_user_id) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 SET FOREIGN_KEY_CHECKS = 1;

@@ -66,16 +66,21 @@ function computeAssetInspectionUrgency(asset, activeIncidents) {
     (i) => i.evidence_status !== 'verified' && i.status !== 'verified_resolved'
   );
 
-  // Distinct classification per Section 10
-  let silentStatusCategory = 'monitored_ok';
+  // Distinct 5-category classification per Section 8
+  let silentStatusCategory = 'routine_monitoring';
+  let recommendationOrigin = 'inspection_history';
   if (hasConfirmedDamage) {
-    silentStatusCategory = 'confirmed_damage';
+    silentStatusCategory = 'verified_maintenance_risk';
+    recommendationOrigin = 'citizen_evidence_and_rules';
   } else if (hasUnverifiedComplaint) {
-    silentStatusCategory = 'unverified_complaint';
+    silentStatusCategory = 'potential_risk_investigation';
+    recommendationOrigin = 'citizen_evidence';
   } else if (daysOverdue !== null && daysOverdue > 0) {
-    silentStatusCategory = 'overdue_inspection';
+    silentStatusCategory = 'inspection_coverage_gap';
+    recommendationOrigin = 'documented_rules_and_history';
   } else if (asset.previous_condition === 'unknown' || Number(asset.data_completeness_pct) < 60) {
-    silentStatusCategory = 'insufficient_data';
+    silentStatusCategory = 'insufficient_information';
+    recommendationOrigin = 'documented_rules';
   }
 
   let advisoryMessage = null;
@@ -84,7 +89,7 @@ function computeAssetInspectionUrgency(asset, activeIncidents) {
       'Zero complaints does not establish good infrastructure condition. A condition assessment is recommended because the scheduled inspection is overdue.';
   } else if (asset.previous_condition === 'unknown' || Number(asset.data_completeness_pct) < 60) {
     advisoryMessage =
-      'Insufficient inspection data; absence of citizen complaints does not verify asset safety.';
+      'Insufficient data — physical inspection required. Absence of citizen complaints does not confirm safety or danger.';
   }
 
   return {
@@ -94,6 +99,7 @@ function computeAssetInspectionUrgency(asset, activeIncidents) {
     complaintCount,
     activeIncidentCount: activeIncidents.length,
     silentStatusCategory,
+    recommendationOrigin,
     advisoryMessage,
     triggers,
     isProactiveRecommended:
@@ -229,6 +235,19 @@ async function syncAndScheduleProactiveInspection({
     let recId;
     if (existingRecs.length > 0) {
       recId = existingRecs[0].id;
+      // Prevent duplicate unresolved inspection tasks for the same asset recommendation
+      const [activeAssigns] = await conn.execute(
+        `SELECT id FROM task_assignments
+         WHERE recommendation_id = ? AND status IN ('assigned', 'en_route', 'in_progress', 'submitted_for_verification')
+         LIMIT 1`,
+        [recId]
+      );
+      if (activeAssigns.length > 0) {
+        throw Object.assign(
+          new Error(`An active unresolved proactive inspection task already exists for ${target.asset_code}.`),
+          { status: 409 }
+        );
+      }
       await conn.execute(
         `UPDATE inspection_recommendations
          SET urgency_score = ?, reason_summary = ?, rule_triggers_json = ?,

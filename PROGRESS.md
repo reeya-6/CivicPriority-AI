@@ -1,10 +1,12 @@
-# CivicPriority AI — Development Progress
+# CivicPriority AI — Audit & Upgrade Progress
 
-- [x] **Phase 1:** Normalized 18-table MySQL InnoDB schema (`backend/db/schema.sql`), Express + session + bcrypt + CSRF + RBAC foundation, fictional Karnataka Ward 42 seed (`30` assets, `5` crews, `15` incidents including 12-report market pothole, 1-report flooded clinic entrance, and zero-complaint overdue public building `AST-PB-001`).
-- [x] **Phase 2:** GeoVerify 5-method location selection (Methods A–E), outside-ward detection without silent clamping, throttled & cached Nominatim geocoding with offline fallback, JPEG EXIF GPS parsing & public metadata stripping, `other_unknown` manual review routing, and duplicate detection/merge preserving all citizen reports.
-- [x] **Phase 3:** Reproducible 7,500-row synthetic dataset (`seed=42`, group-isolated splits), Random Forest & Decision Tree baseline training/evaluation via Joblib, and internal FastAPI microservice (`/health`, `/predict`, `/explain`, `/spatial/dbscan`, `/models/comparison`) secured with `X-Internal-ML-Key`.
-- [x] **Phase 4:** 9-step Hybrid Safety & Priority Engine, deterministic emergency rules taking precedence over ML, visibly labelled rule-based fallback mode when ML is offline, SHAP `TreeExplainer` integration, and non-mutating What-If Simulator ("Why This Site Before That One?").
-- [x] **Phase 5:** Dark/light responsive Officer Command Center UI, 9-layer GIS map with India -> Karnataka -> Ward 42 zoom & offline schematic fallback, Silent Zone Intelligence dashboard, AI comparison + DBSCAN explorer, and animated What-If Simulator.
-- [x] **Phase 6:** Field Worker Portal (Method E verification, before/after repair submission without independent closure, proactive defect discovery), Greedy Crew Scheduler with resource-unavailable escalations, Ward Officer repair approval gate, mandatory justification for overrides/deferrals, accountability alerts, and immutable audit trail.
-- [x] **Phase 7:** Nagrik Mitra deterministic data-grounded civic decision assistant and selective GSAP/Three.js animations respecting `prefers-reduced-motion` and suppressed during active emergencies.
-- [x] **Phase 8:** Final live integrated E2E verification, test report, and project documentation completed.
+- [x] **Phase 1:** Git checkpoint (`aadaf97`), full system & ML audit (`FEATURE_AUDIT.md`), identified root causes of OSM 403 (`Referrer-Policy: no-referrer`) and broken Field Worker hamburger menu.
+- [x] **Phase 2:** Fixed `Referrer-Policy: strict-origin-when-cross-origin`, built policy-compliant `mapProvider.js` with CARTO/OSM/Google/Schematic + 3-error circuit breaker, wired global hamburger sidebar & mobile drawer across Worker, Citizen, and Officer portals, fixed `[data-record-insp]` handler.
+- [x] **Phase 3:** Verified auth, MySQL InnoDB persistence, CSRF, RBAC, and reporting end-to-end (`phase1` & `phase2` Jest suites).
+- [x] **Phase 4:** Implemented mandatory no-key **Open in Google Maps** & **Directions** buttons, manual coordinate inputs, and local schematic GeoJSON fallback.
+- [x] **Phase 5:** Built Infrastructure Digital Registry (`assetRoutes.js` + CSV import + worker discovery), 5-category Silent Zone classification with duplicate task prevention, Data Reliability & Freshness Engine (`reliabilityService.js`), and documented safety overrides.
+- [x] **Phase 6:** Audited ML models (`ML_VALIDATION.md`), added `balanced_accuracy` & `per_class_f1`, built Model Health & Validation dashboard with live **Run Model Test** button and `"Real-world validation pending"` indicator.
+- [x] **Phase 7:** Upgraded budget-aware crew planning with simultaneous task conflict prevention and selected/deferred task breakdown.
+- [x] **Phase 8:** Added persistent deduplicated `reminders` table & `reminderService.js`, expanded What-If Simulator with 7 hypothetical ward scenarios, and updated Nagrik Mitra presets.
+- [x] **Phase 9:** Implemented IndexedDB offline drafts (`offlineStore.js`) with `clientDraftId` backend deduplication & logout cleanup, plus English/Kannada (`EN / ಕನ್ನಡ`) UI localization (`i18n.js`).
+- [x] **Phase 10:** Executed full Pytest (`5/5`), Jest (`5 suites / 22 tests`), and real headless Edge Playwright E2E (`3/3 role flows, 0 HTTP 403 errors`), restarted live servers on ports `3000` & `8001`, and finalized all 9 required documentation files.

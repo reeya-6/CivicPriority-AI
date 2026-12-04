@@ -17,6 +17,7 @@ from sklearn.ensemble import RandomForestClassifier
 from sklearn.impute import SimpleImputer
 from sklearn.metrics import (
     accuracy_score,
+    balanced_accuracy_score,
     classification_report,
     confusion_matrix,
     f1_score,
@@ -62,6 +63,7 @@ def build_preprocessor() -> ColumnTransformer:
 def evaluate_classifier(clf_pipe, X_test, y_test) -> dict:
     y_pred = clf_pipe.predict(X_test)
     acc = float(accuracy_score(y_test, y_pred))
+    bal_acc = float(balanced_accuracy_score(y_test, y_pred))
     macro_prec = float(precision_score(y_test, y_pred, average="macro", zero_division=0))
     macro_rec = float(recall_score(y_test, y_pred, average="macro", zero_division=0))
     macro_f1 = float(f1_score(y_test, y_pred, average="macro", zero_division=0))
@@ -72,16 +74,21 @@ def evaluate_classifier(clf_pipe, X_test, y_test) -> dict:
     per_class_recall = {
         cls: round(float(report[cls]["recall"]), 4) for cls in PRIORITY_CLASSES
     }
+    per_class_f1 = {
+        cls: round(float(report[cls]["f1-score"]), 4) for cls in PRIORITY_CLASSES
+    }
     critical_recall = per_class_recall["Critical"]
     cm = confusion_matrix(y_test, y_pred, labels=PRIORITY_CLASSES).tolist()
 
     return {
         "accuracy": round(acc, 4),
+        "balanced_accuracy": round(bal_acc, 4),
         "macro_precision": round(macro_prec, 4),
         "macro_recall": round(macro_rec, 4),
         "macro_f1": round(macro_f1, 4),
         "critical_recall": critical_recall,
         "per_class_recall": per_class_recall,
+        "per_class_f1": per_class_f1,
         "confusion_matrix_labels": PRIORITY_CLASSES,
         "confusion_matrix": cm,
         "test_samples": int(len(y_test)),
@@ -142,8 +149,10 @@ def main():
     dt_model.fit(X_train_proc, y_train)
     dt_pipe = Pipeline([("preprocessor", preprocessor), ("classifier", dt_model)])
 
+    rf_train_metrics = evaluate_classifier(rf_pipe, X_train, y_train)
     rf_val_metrics = evaluate_classifier(rf_pipe, X_val, y_val)
     rf_test_metrics = evaluate_classifier(rf_pipe, X_test, y_test)
+    dt_train_metrics = evaluate_classifier(dt_pipe, X_train, y_train)
     dt_val_metrics = evaluate_classifier(dt_pipe, X_val, y_val)
     dt_test_metrics = evaluate_classifier(dt_pipe, X_test, y_test)
 
@@ -188,11 +197,13 @@ def main():
         },
         "random_forest": {
             "version": MODEL_VERSION_RF,
+            "train": rf_train_metrics,
             "validation": rf_val_metrics,
             "test": rf_test_metrics,
         },
         "decision_tree": {
             "version": MODEL_VERSION_DT,
+            "train": dt_train_metrics,
             "validation": dt_val_metrics,
             "test": dt_test_metrics,
             "tree_rules_preview": tree_rules_text,

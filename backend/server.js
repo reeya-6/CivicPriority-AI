@@ -4,6 +4,7 @@ const { seedDatabase } = require('./db/seed');
 const { createApp } = require('./app');
 const { query } = require('./config/db');
 const { recomputeAllActiveIncidents } = require('./modules/priority/priorityEngine');
+const { evaluateAndPersistReminders } = require('./modules/reminders/reminderService');
 
 async function startServer() {
   await applySchema();
@@ -13,6 +14,7 @@ async function startServer() {
   if (Number(decCount) === 0) {
     await recomputeAllActiveIncidents().catch(() => {});
   }
+  await evaluateAndPersistReminders().catch(() => {});
 
   const app = createApp();
   const server = app.listen(config.port, config.host, () => {

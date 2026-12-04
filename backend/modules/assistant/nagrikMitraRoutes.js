@@ -16,7 +16,10 @@ const PRESET_QUESTIONS = [
   'Which repair tasks are awaiting verification?',
   'Which infrastructure problems affect accessibility?',
   'Which incidents can be inspected during the same crew visit?',
-  'Which urgent cases have no available maintenance crew?',
+  'Which crew is available?',
+  'Which tasks are delayed?',
+  'Why was an officer priority decision overridden?',
+  'What can be completed within the available budget?',
 ];
 
 router.get('/presets', requireAuth, requireRole('ward_officer'), (_req, res) => {
@@ -185,6 +188,55 @@ router.post('/query', requireAuth, requireRole('ward_officer'), async (req, res)
               .join('; ')}.`
           : '');
       data = { clusters: hotspots.clusters || [], groupedRecommendations: grouped };
+    } else if (q.includes('overridden') || q.includes('override')) {
+      const rows = await query(
+        `SELECT oo.id, oo.incident_id, i.incident_code, i.title, oo.previous_priority, oo.new_priority, oo.justification, oo.created_at
+         FROM officer_overrides oo
+         JOIN incidents i ON i.id = oo.incident_id
+         ORDER BY oo.created_at DESC
+         LIMIT 10`
+      );
+      answer =
+        rows.length > 0
+          ? `${rows.length} officer override/deferral record(s) found: ${rows
+              .map((r) => `${r.incident_code} (${r.previous_priority} -> ${r.new_priority}: "${r.justification}")`)
+              .join('; ')}.`
+          : 'No officer priority overrides or deferrals have been recorded.';
+      rows.forEach((r) => links.push({ type: 'incident', id: r.incident_id, code: r.incident_code, label: r.title }));
+      data = rows;
+    } else if (q.includes('budget') || q.includes('completed within')) {
+      const sched = await computeGreedyCrewSchedule({});
+      answer =
+        `Within current crew hours & demonstration budget estimates, ${sched.selectedTasks.length} task(s) can be scheduled (total estimated cost INR ${sched.totalEstimatedCostInr.toLocaleString('en-IN')}; remaining crew budget INR ${sched.remainingBudgetInr.toLocaleString('en-IN')}). ` +
+        (sched.deferredTasks.length > 0
+          ? `${sched.deferredTasks.length} task(s) require escalation/deferral due to crew capacity or budget limits.`
+          : 'No unassigned tasks were deferred.');
+      sched.selectedTasks.slice(0, 5).forEach((s) => links.push({ type: 'incident', id: s.incidentId, code: s.incidentCode, label: s.title }));
+      data = sched;
+    } else if (q.includes('delayed') || q.includes('expired')) {
+      const rows = await query(
+        `SELECT i.id, i.incident_code, i.title, pd.days_unresolved, pd.final_priority
+         FROM incidents i
+         LEFT JOIN priority_decisions pd ON pd.incident_id = i.id AND pd.is_current = 1
+         WHERE i.status NOT IN ('verified_resolved', 'merged_duplicate')
+           AND COALESCE(pd.days_unresolved, 0) >= 7
+         ORDER BY pd.days_unresolved DESC`
+      );
+      answer =
+        rows.length > 0
+          ? `${rows.length} active incident(s) have been unresolved for 7+ days: ${rows
+              .map((r) => `${r.incident_code} (${r.days_unresolved}d, ${r.final_priority || 'Pending'})`)
+              .join('; ')}.`
+          : 'No active incidents have exceeded 7 days unresolved.';
+      rows.forEach((r) => links.push({ type: 'incident', id: r.id, code: r.incident_code, label: r.title }));
+      data = rows;
+    } else if (q.includes('which crew') || q.includes('crew is available')) {
+      const crews = await query(`SELECT crew_code, name, specialty_category, status, max_daily_hours FROM maintenance_crews ORDER BY id`);
+      const avail = crews.filter((c) => c.status === 'available');
+      answer = `${avail.length} of ${crews.length} maintenance crews are currently available: ${avail
+        .map((c) => `${c.crew_code} (${c.specialty_category}, ${c.max_daily_hours}h)`)
+        .join('; ')}.`;
+      data = crews;
     } else if (q.includes('no available') || q.includes('crew') || q.includes('shortage')) {
       const sched = await computeGreedyCrewSchedule();
       answer =

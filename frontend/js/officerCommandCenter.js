@@ -7,6 +7,8 @@ import {
   openModal,
   closeModal,
 } from './api.js';
+import { attachPolicyCompliantBasemap, renderGoogleMapsButtons } from './mapProvider.js';
+import { updateMapStatusBadge } from './app.js';
 
 let activeSection = 'dashboard';
 let selectedIncidentId = null;
@@ -42,11 +44,12 @@ const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard' },
   { id: 'complaints', label: 'Complaints' },
   { id: 'map', label: 'Intelligence Map' },
+  { id: 'assets', label: 'Asset Registry' },
   { id: 'silent', label: 'Silent Zones' },
-  { id: 'ai', label: 'AI Analysis' },
+  { id: 'ai', label: 'AI & Model Health' },
   { id: 'whatif', label: 'What-If Simulator' },
-  { id: 'crews', label: 'Crew Management' },
-  { id: 'audit', label: 'Audit & Fairness' },
+  { id: 'crews', label: 'Crew & Budget' },
+  { id: 'audit', label: 'Audit & Reminders' },
 ];
 
 export async function mountOfficerCommandCenter(mountEl, user, ward, refreshGlobalKpis) {
@@ -91,14 +94,13 @@ export async function mountOfficerCommandCenter(mountEl, user, ward, refreshGlob
     </div>
   `;
 
-  document.getElementById('btnToggleNav').onclick = () => {
-    document.getElementById('commandLayout').classList.toggle('nav-collapsed');
-  };
-
   mountEl.querySelectorAll('[data-nav]').forEach((btn) => {
     btn.addEventListener('click', () => {
       activeSection = btn.getAttribute('data-nav');
       mountEl.querySelectorAll('[data-nav]').forEach((b) => b.classList.toggle('active', b === btn));
+      if (window.innerWidth <= 960) {
+        document.getElementById('commandLayout')?.classList.remove('mobile-nav-open');
+      }
       renderActiveSection(refreshGlobalKpis);
     });
   });
@@ -211,6 +213,20 @@ export async function inspectIncident(incidentId) {
       <strong>Evidence:</strong> ${escapeHtml(inc.evidence_status)} |
       <strong>Linked Citizen Reports:</strong> ${inc.report_count} (excluded from priority score)
     </div>
+
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+      ${renderGoogleMapsButtons(inc.latitude, inc.longitude, 'Open in Google Maps')}
+    </div>
+
+    ${
+      data.reliability
+        ? `<div class="notice-banner ${data.reliability.requiresPhysicalInspection ? 'notice-warn' : ''}" style="margin-bottom:8px;">
+            <strong>Evidence Reliability:</strong> ${escapeHtml(data.reliability.reliabilityCategory)}
+            (${data.reliability.completenessPct}% core observations, ${data.reliability.evidencePhotoCount} photo(s), age ${data.reliability.dataAgeDays ?? '?'}d)
+            ${data.reliability.advisoryText ? `<br/><em>${escapeHtml(data.reliability.advisoryText)}</em>` : ''}
+          </div>`
+        : ''
+    }
 
     ${
       inc.is_fallback_mode
@@ -430,9 +446,11 @@ async function renderActiveSection(refreshGlobalKpis) {
   document.getElementById('officerRightDrawer').classList.toggle('hidden', !showRightDrawer);
 
   if (activeSection === 'dashboard' || activeSection === 'map') {
-    renderMapStage(stage, activeSection === 'map');
+    await renderMapStage(stage, activeSection === 'map');
   } else if (activeSection === 'complaints') {
     renderComplaintsStage(stage, refreshGlobalKpis);
+  } else if (activeSection === 'assets') {
+    await renderAssetsRegistryStage(stage, refreshGlobalKpis);
   } else if (activeSection === 'silent') {
     renderSilentZonesStage(stage, refreshGlobalKpis);
   } else if (activeSection === 'ai') {
@@ -446,7 +464,7 @@ async function renderActiveSection(refreshGlobalKpis) {
   }
 }
 
-function renderMapStage(stage, expanded) {
+async function renderMapStage(stage, expanded) {
   const ward = cachedData.ward;
   stage.innerHTML = `
     <div class="card" style="padding:12px;">
@@ -517,6 +535,7 @@ function renderMapStage(stage, expanded) {
           .join('')}
       </div>
 
+      <div id="officerMapBanner" class="notice-banner notice-warn hidden" style="margin-bottom:8px;"></div>
       <div class="map-container ${expanded ? 'fullscreen-map' : ''}" id="officerGisMap"></div>
 
       <!-- Legend -->
@@ -547,7 +566,7 @@ function renderMapStage(stage, expanded) {
     }
   `;
 
-  initOfficerLeafletMap();
+  await initOfficerLeafletMap();
   drawMapLayers();
 
   if (!expanded && cachedData.queue) {
@@ -612,65 +631,61 @@ function renderMapStage(stage, expanded) {
   });
 }
 
-function initOfficerLeafletMap() {
+async function initOfficerLeafletMap() {
   const ward = cachedData.ward;
   if (mainMap) {
     mainMap.remove();
     mainMap = null;
   }
-  // Initially display India overview and allow zooming into Karnataka -> Ward 42 Demo
-  mainMap = L.map('officerGisMap').setView([21.5, 78.9], 5);
+  try {
+    mainMap = L.map('officerGisMap').setView([21.5, 78.9], 5);
 
-  const wardOverviewPin = L.circleMarker([ward.center.lat, ward.center.lng], {
-    radius: 10,
-    color: '#14b8a6',
-    weight: 2.5,
-    fillColor: '#06b6d4',
-    fillOpacity: 0.55,
-  })
-    .bindTooltip('Ward 42 Demo (Karnataka) — Click to explore ward')
-    .addTo(mainMap);
-  wardOverviewPin.on('click', () => {
-    mainMap.setView([ward.center.lat, ward.center.lng], 15);
-  });
+    const wardOverviewPin = L.circleMarker([ward.center.lat, ward.center.lng], {
+      radius: 10,
+      color: '#14b8a6',
+      weight: 2.5,
+      fillColor: '#06b6d4',
+      fillOpacity: 0.55,
+    })
+      .bindTooltip('Ward 42 Demo (Karnataka) — Click to explore ward')
+      .addTo(mainMap);
+    wardOverviewPin.on('click', () => {
+      mainMap.setView([ward.center.lat, ward.center.lng], 15);
+    });
 
-  if (!mapLayersState.useSchematicFallback) {
-    osmTileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; OpenStreetMap contributors',
+    await attachPolicyCompliantBasemap(mainMap, ward, {
+      preferredProvider: mapLayersState.useSchematicFallback ? 'schematic' : null,
+      onStatusChange: (info) => {
+        updateMapStatusBadge(info);
+        const banner = document.getElementById('officerMapBanner');
+        if (banner && info.status === 'schematic_fallback') {
+          banner.textContent = info.message;
+          banner.classList.remove('hidden');
+        } else if (banner && info.status === 'ok') {
+          banner.classList.add('hidden');
+        }
+      },
     });
-    osmTileLayer.on('tileerror', () => {
-      // Automatic offline fallback to local schematic ward map
-      if (!schematicLayer) drawSchematicWardBase();
-    });
-    osmTileLayer.addTo(mainMap);
-  } else {
-    drawSchematicWardBase();
+
+    L.geoJSON(ward.boundaryGeojson, {
+      style: { color: '#14b8a6', weight: 2.5, dashArray: '6 4', fillOpacity: 0.05 },
+    })
+      .bindTooltip('Ward 42 — Indiranagar-East Demo Ward (Fictional)')
+      .addTo(mainMap);
+
+    layerGroupRefs = {
+      cluster: L.markerClusterGroup(),
+      heat: null,
+      overlay: L.layerGroup().addTo(mainMap),
+    };
+    mainMap.addLayer(layerGroupRefs.cluster);
+  } catch (err) {
+    const banner = document.getElementById('officerMapBanner');
+    if (banner) {
+      banner.textContent = `Map failed to initialize (${err.message}). Incident queue, inspector, and Google Maps links remain active.`;
+      banner.classList.remove('hidden');
+    }
   }
-
-  L.geoJSON(ward.boundaryGeojson, {
-    style: { color: '#14b8a6', weight: 2.5, dashArray: '6 4', fillOpacity: 0.05 },
-  })
-    .bindTooltip('Ward 42 — Indiranagar-East Demo Ward (Fictional)')
-    .addTo(mainMap);
-
-  layerGroupRefs = {
-    cluster: L.markerClusterGroup(),
-    heat: null,
-    overlay: L.layerGroup().addTo(mainMap),
-  };
-  mainMap.addLayer(layerGroupRefs.cluster);
-}
-
-function drawSchematicWardBase() {
-  const b = cachedData.ward.bounds;
-  schematicLayer = L.rectangle(
-    [
-      [b.minLat, b.minLng],
-      [b.maxLat, b.maxLng],
-    ],
-    { color: '#06b6d4', weight: 2, fillColor: '#0b192e', fillOpacity: 0.9 }
-  ).addTo(mainMap);
 }
 
 function drawMapLayers() {
@@ -1054,16 +1069,172 @@ function renderSilentZonesStage(stage, refreshGlobalKpis) {
   });
 }
 
-async function renderAiAnalysisStage(stage) {
-  const comp = await apiFetch('/api/priority/models/comparison');
-  cachedData.comparison = comp;
+async function renderAssetsRegistryStage(stage, refreshGlobalKpis) {
+  const data = await apiFetch('/api/assets');
+  const assets = data.assets || [];
 
   stage.innerHTML = `
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+        <div>
+          <h2 style="margin:0;font-size:17px;">Infrastructure Digital Registry (${assets.length} Assets)</h2>
+          <div style="font-size:12px;color:var(--text-muted);">
+            Tracks asset age (when known), last inspection, completeness, and data reliability separately from risk.
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button class="btn btn-sm" id="btnImportAssetCsv">Import CSV</button>
+          <button class="btn btn-sm btn-primary" id="btnAddAsset">+ Register Asset</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr><th>Code & Name</th><th>Category</th><th>Zone</th><th>Install Year / Age</th><th>Last Inspected</th><th>Condition</th><th>Reliability</th><th>Coords</th></tr>
+          </thead>
+          <tbody>
+            ${assets
+              .map(
+                (a) => `
+              <tr>
+                <td><strong>${escapeHtml(a.asset_code)}</strong><br/><span style="font-size:11.5px;color:var(--text-muted);">${escapeHtml(a.name)}</span></td>
+                <td>${escapeHtml(a.category)}</td>
+                <td style="font-size:11.5px;">${escapeHtml(a.zone_name)}</td>
+                <td>${a.installation_year ? `${a.installation_year} (${a.ageYears}y)` : '<span style="color:var(--text-muted);">Unknown</span>'}</td>
+                <td>${a.last_inspection_date ? formatDate(a.last_inspection_date) : '<span class="badge badge-warn">Never</span>'}</td>
+                <td>${escapeHtml(a.previous_condition)}</td>
+                <td><span class="badge ${a.reliability.reliabilityCategory === 'Field verified' ? 'badge-low' : 'badge-warn'}">${escapeHtml(a.reliability.reliabilityCategory)}</span> (${a.reliability.completenessPct}%)</td>
+                <td>${renderGoogleMapsButtons(a.latitude, a.longitude, 'Map')}</td>
+              </tr>`
+              )
+              .join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+
+  document.getElementById('btnAddAsset').onclick = () => {
+    openModal(`
+      <h3 style="margin-top:0;">Register Infrastructure Asset</h3>
+      <div class="grid-2">
+        <div class="field-group"><label>Category</label><select class="select" id="regACat"><option value="roads">Roads</option><option value="drainage">Drainage</option><option value="water_networks">Water Networks</option><option value="streetlights">Streetlights</option><option value="public_buildings">Public Buildings</option></select></div>
+        <div class="field-group"><label>Zone</label><input class="input" id="regAZone" value="Zone C — Peripheral & Low-Reporting Belt"/></div>
+      </div>
+      <div class="field-group"><label>Asset Name</label><input class="input" id="regAName" required placeholder="e.g. Feeder Culvert East 9"/></div>
+      <div class="grid-3">
+        <div class="field-group"><label>Latitude</label><input class="input" id="regALat" type="number" step="0.000001" value="${cachedData.ward.center.lat}"/></div>
+        <div class="field-group"><label>Longitude</label><input class="input" id="regALng" type="number" step="0.000001" value="${cachedData.ward.center.lng}"/></div>
+        <div class="field-group"><label>Install Year (blank if unknown)</label><input class="input" id="regAYear" type="number" placeholder="unknown"/></div>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <button class="btn btn-sm" id="regACancel">Cancel</button>
+        <button class="btn btn-sm btn-primary" id="regASave">Save Asset</button>
+      </div>
+    `);
+    document.getElementById('regACancel').onclick = closeModal;
+    document.getElementById('regASave').onclick = async () => {
+      await apiFetch('/api/assets', {
+        method: 'POST',
+        body: JSON.stringify({
+          category: document.getElementById('regACat').value,
+          zoneName: document.getElementById('regAZone').value,
+          name: document.getElementById('regAName').value,
+          latitude: Number(document.getElementById('regALat').value),
+          longitude: Number(document.getElementById('regALng').value),
+          installationYear: document.getElementById('regAYear').value || null,
+        }),
+      });
+      closeModal();
+      await refreshAllData(refreshGlobalKpis);
+      await renderAssetsRegistryStage(stage, refreshGlobalKpis);
+    };
+  };
+
+  document.getElementById('btnImportAssetCsv').onclick = () => {
+    openModal(`
+      <h3 style="margin-top:0;">Import Infrastructure Assets (CSV)</h3>
+      <p style="font-size:12px;color:var(--text-muted);">Required columns: <code>asset_code,name,category,latitude,longitude</code> (optional: <code>zone_name,installation_year,previous_condition,essential_service_dependency</code>)</p>
+      <textarea class="textarea" id="csvImportInput" rows="6">asset_code,name,category,latitude,longitude,zone_name,previous_condition,essential_service_dependency
+AST-RD-099,Demo Sidewalk Segment 99,roads,12.9741,77.6462,Zone C — Peripheral & Low-Reporting Belt,unknown,moderate</textarea>
+      <div id="csvImportMsg" class="notice-banner hidden" style="margin-top:8px;"></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px;">
+        <button class="btn btn-sm" id="csvCancel">Close</button>
+        <button class="btn btn-sm btn-primary" id="csvRun">Validate & Import</button>
+      </div>
+    `);
+    document.getElementById('csvCancel').onclick = closeModal;
+    document.getElementById('csvRun').onclick = async () => {
+      const res = await apiFetch('/api/assets/import-csv', {
+        method: 'POST',
+        body: JSON.stringify({ csvText: document.getElementById('csvImportInput').value }),
+      });
+      const msg = document.getElementById('csvImportMsg');
+      msg.textContent = `Imported: ${res.imported.length} | Skipped Duplicates: ${res.skippedDuplicates.length} | Errors: ${res.errors.length}`;
+      msg.classList.remove('hidden');
+      await refreshAllData(refreshGlobalKpis);
+    };
+  };
+}
+
+async function renderAiAnalysisStage(stage) {
+  const [comp, modelHealth] = await Promise.all([
+    apiFetch('/api/priority/models/comparison'),
+    apiFetch('/api/priority/model-health'),
+  ]);
+  cachedData.comparison = comp;
+
+  const stages = modelHealth.stages || {};
+
+  stage.innerHTML = `
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:start;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
+        <div>
+          <h2 style="margin:0;font-size:17px;">Model Health & Validation Dashboard</h2>
+          <div style="font-size:12px;color:var(--text-muted);">${escapeHtml(modelHealth.algorithm)} — Version: <strong>${escapeHtml(modelHealth.version)}</strong></div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <span class="badge badge-warn">${escapeHtml(modelHealth.realWorldValidationStatus)}</span>
+          <button class="btn btn-sm btn-primary" id="btnRunModelTest">Run Model Test</button>
+        </div>
+      </div>
+
+      <div class="grid-3" style="margin-bottom:10px;">
+        <div class="card" style="background:var(--bg-navy);padding:10px;">
+          <div style="font-size:11px;color:var(--text-muted);">Dataset & Training Status</div>
+          <strong>${modelHealth.isSyntheticData ? 'Synthetic Dataset (Seed 42)' : 'Real Municipal Data'}</strong>
+          <div style="font-size:11.5px;margin-top:4px;">
+            Train: ${comp.data ? comp.data.split_sizes.train : '--'} | Test: ${comp.data ? comp.data.split_sizes.test : '--'}<br/>
+            Last Trained: ${comp.data ? formatDate(comp.data.generated_at) : '--'}
+          </div>
+        </div>
+        <div class="card" style="background:var(--bg-navy);padding:10px;">
+          <div style="font-size:11px;color:var(--text-muted);">Pipeline Readiness Checklist</div>
+          <div style="font-size:11.5px;margin-top:4px;">
+            Model Trained: <strong>${stages.modelTrained ? 'Yes' : 'No'}</strong> | Loads: <strong>${stages.modelLoads ? 'Yes' : 'No'}</strong><br/>
+            Integrated: <strong>Yes</strong> | Real-World Validated: <strong style="color:var(--prio-high);">Pending</strong>
+          </div>
+        </div>
+        <div class="card" style="background:var(--bg-navy);padding:10px;">
+          <div style="font-size:11px;color:var(--text-muted);">Live Inference Probe</div>
+          <div id="modelTestResultBox" style="font-size:11.5px;margin-top:4px;">
+            ${
+              modelHealth.lastInferenceStats && modelHealth.lastInferenceStats.lastSuccessTimestamp
+                ? `Last run: ${modelHealth.lastInferenceStats.lastLatencyMs}ms (${modelHealth.lastInferenceStats.lastTestResult?.predictedClass})`
+                : 'Click "Run Model Test" to execute genuine inference.'
+            }
+          </div>
+        </div>
+      </div>
+      <div class="notice-banner">${escapeHtml(modelHealth.limitations)}</div>
+    </div>
+
     <div class="card">
       <h2 style="margin:0 0 6px;font-size:17px;">Random Forest vs Decision Tree Baseline (Held-Out Synthetic Evaluation)</h2>
       ${
         !comp.online || !comp.data
-          ? '<div class="notice-banner notice-warn">FastAPI ML service is offline. Start uvicorn ml_service.app:app to view live model comparison & SHAP explainer.</div>'
+          ? '<div class="notice-banner notice-warn">FastAPI ML service is offline. Rule-based fallback active. Start uvicorn ml_service.app:app to view live model comparison & SHAP explainer.</div>'
           : `
           <div class="notice-banner" style="margin-bottom:12px;">${escapeHtml(comp.data.dataset_disclaimer)}</div>
           <div class="grid-2">
@@ -1074,11 +1245,14 @@ async function renderAiAnalysisStage(stage) {
                 <thead><tr><th>Metric</th><th>Random Forest</th><th>Decision Tree</th></tr></thead>
                 <tbody>
                   <tr><td>Accuracy</td><td>${(comp.data.random_forest.test.accuracy * 100).toFixed(2)}%</td><td>${(comp.data.decision_tree.test.accuracy * 100).toFixed(2)}%</td></tr>
+                  <tr><td>Balanced Accuracy</td><td>${((comp.data.random_forest.test.balanced_accuracy || comp.data.random_forest.test.macro_recall) * 100).toFixed(2)}%</td><td>${((comp.data.decision_tree.test.balanced_accuracy || comp.data.decision_tree.test.macro_recall) * 100).toFixed(2)}%</td></tr>
                   <tr><td>Macro F1</td><td>${(comp.data.random_forest.test.macro_f1 * 100).toFixed(2)}%</td><td>${(comp.data.decision_tree.test.macro_f1 * 100).toFixed(2)}%</td></tr>
                   <tr><td>Critical Recall</td><td>${(comp.data.random_forest.test.critical_recall * 100).toFixed(2)}%</td><td>${(comp.data.decision_tree.test.critical_recall * 100).toFixed(2)}%</td></tr>
-                  <tr><td>Macro Precision</td><td>${(comp.data.random_forest.test.macro_precision * 100).toFixed(2)}%</td><td>${(comp.data.decision_tree.test.macro_precision * 100).toFixed(2)}%</td></tr>
                 </tbody>
               </table>
+              <div style="font-size:11px;color:var(--text-muted);margin-top:6px;">
+                Confusion Matrix (RF Test — Critical, High, Medium, Low): ${escapeHtml(JSON.stringify(comp.data.random_forest.test.confusion_matrix))}
+              </div>
             </div>
           </div>
           <details style="margin-top:12px;font-size:12px;">
@@ -1104,6 +1278,20 @@ async function renderAiAnalysisStage(stage) {
       <div id="dbscanResultBox" style="font-size:12.5px;">Click Run DBSCAN to inspect spatial hotspots.</div>
     </div>
   `;
+
+  document.getElementById('btnRunModelTest').onclick = async () => {
+    const outBox = document.getElementById('modelTestResultBox');
+    outBox.textContent = 'Executing live backend inference...';
+    try {
+      const res = await apiFetch('/api/priority/model-test', { method: 'POST', body: '{}' });
+      outBox.innerHTML = `
+        <strong>Output: ${escapeHtml(res.predictedClass)}</strong> (${res.latencyMs}ms, ${escapeHtml(res.modelVersion)})<br/>
+        Mode: ${res.isFallbackMode ? 'Rule Fallback' : 'Live FastAPI RF+SHAP'}
+      `;
+    } catch (err) {
+      outBox.textContent = `Test failed: ${err.message}`;
+    }
+  };
 
   if (comp.online && comp.data) {
     const rf = comp.data.random_forest.test;
@@ -1261,17 +1449,90 @@ async function renderWhatIfStage(stage, refreshGlobalKpis) {
     };
   }
 
+  // Append Hypothetical Ward-Level What-If Scenario Explorer
+  stage.insertAdjacentHTML(
+    'beforeend',
+    `
+    <div class="card">
+      <h3 style="margin:0 0 6px;font-size:16px;">Hypothetical Ward Scenario Simulator (Stress Test Without Modifying Records)</h3>
+      <p style="margin:0 0 10px;font-size:12.5px;color:var(--text-muted);">
+        Explore hypothetical rainfall, budget, workforce, deterioration, and equipment scenarios. Results are labelled hypothetical and are not live sensor measurements.
+      </p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:10px;">
+        <div class="field-group" style="margin:0;">
+          <label>Hypothetical Scenario</label>
+          <select class="select" id="hypScenarioType">
+            <option value="heavy_rainfall">Heavy Rainfall Event</option>
+            <option value="reduced_workforce">Reduced Workforce (50% Hours)</option>
+            <option value="reduced_budget">Reduced Budget (INR 20,000 Demo Cap)</option>
+            <option value="new_deterioration">New Infrastructure Deterioration</option>
+            <option value="increased_usage">Increased Public Usage</option>
+            <option value="overdue_inspections">Overdue Backlog (+21 Days)</option>
+            <option value="equipment_unavailable">Electrical & Water Equipment Unavailable</option>
+          </select>
+        </div>
+        <button class="btn btn-primary btn-sm" id="btnRunHypScenario">Run Hypothetical Scenario</button>
+      </div>
+      <div id="hypScenarioOutput" style="font-size:12.5px;">Select a scenario and click Run Hypothetical Scenario.</div>
+    </div>
+    `
+  );
+
+  document.getElementById('btnRunHypScenario').onclick = async () => {
+    const out = document.getElementById('hypScenarioOutput');
+    out.textContent = 'Running hypothetical simulation...';
+    const res = await apiFetch('/api/priority/what-if/scenario', {
+      method: 'POST',
+      body: JSON.stringify({ scenarioType: document.getElementById('hypScenarioType').value }),
+    });
+    out.innerHTML = `
+      <div class="notice-banner notice-warn" style="margin-bottom:8px;">${escapeHtml(res.hypotheticalWarning)}</div>
+      <div class="grid-2" style="margin-bottom:8px;">
+        <div class="card" style="background:var(--bg-navy);padding:10px;">
+          <strong>Resource Impact (${escapeHtml(res.scenarioLabel)})</strong>
+          <div style="font-size:12px;margin-top:4px;">
+            Baseline Scheduled: ${res.baselineResources.selectedCount} (Deferred: ${res.baselineResources.deferredCount})<br/>
+            Simulated Scheduled: <strong>${res.simulatedResources.selectedTasks.length}</strong> | Newly Deferred/Escalated: <strong style="color:var(--prio-critical);">${res.simulatedResources.deferredTasks.length}</strong><br/>
+            Remaining Budget: INR ${Number(res.simulatedResources.remainingBudgetInr).toLocaleString('en-IN')} | Unaddressed Critical: <strong>${res.simulatedResources.unaddressedCriticalCount}</strong>
+          </div>
+        </div>
+        <div class="card" style="background:var(--bg-navy);padding:10px;">
+          <strong>Priority Shifts (${res.priorityChanges.filter((c) => c.changed).length} changed)</strong>
+          <div style="font-size:11.5px;margin-top:4px;max-height:110px;overflow-y:auto;">
+            ${res.priorityChanges.slice(0, 6).map((c) => `<div>${escapeHtml(c.incidentCode)}: ${escapeHtml(c.originalPriority)} &rarr; <strong>${escapeHtml(c.simulatedPriority)}</strong> (${escapeHtml(c.reason)})</div>`).join('')}
+          </div>
+        </div>
+      </div>
+    `;
+  };
+
   document.getElementById('whatIfCondition').onchange = runSim;
   await runSim();
 }
 
-async function renderCrewsStage(stage, refreshGlobalKpis) {
+async function renderCrewsStage(stage, refreshGlobalKpis, budgetCapInr = null) {
   const data = cachedData.crews;
-  const sched = await apiFetch('/api/crews/schedule-recommendations', { method: 'POST', body: '{}' });
+  const sched = await apiFetch('/api/crews/schedule-recommendations', {
+    method: 'POST',
+    body: JSON.stringify({ budgetLimitInr: budgetCapInr }),
+  });
 
   stage.innerHTML = `
     <div class="card">
-      <h2 style="margin:0 0 10px;font-size:17px;">Maintenance Crews & Availability</h2>
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+        <h2 style="margin:0;font-size:17px;">Budget-Aware Crew & Resource Planning</h2>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <label style="font-size:12px;">Demo Budget Cap (INR):</label>
+          <input class="input" id="crewBudgetCap" type="number" style="width:120px;" value="${budgetCapInr ?? ''}" placeholder="Unlimited"/>
+          <button class="btn btn-sm btn-primary" id="btnRecalcBudget">Re-plan</button>
+        </div>
+      </div>
+      <div class="notice-banner" style="margin-bottom:10px;">
+        Selected Tasks: <strong>${sched.selectedTasks.length}</strong> | Deferred/Escalated: <strong>${sched.deferredTasks.length}</strong> |
+        Estimated Cost: <strong>INR ${Number(sched.totalEstimatedCostInr).toLocaleString('en-IN')}</strong> |
+        Remaining Budget: <strong>INR ${Number(sched.remainingBudgetInr).toLocaleString('en-IN')}</strong> |
+        Remaining Crew Hours: <strong>${sched.remainingHours}h</strong>
+      </div>
       <div class="table-wrap">
         <table class="data-table">
           <thead><tr><th>Crew</th><th>Specialty</th><th>Lead Worker</th><th>Status</th><th>Budget (INR)</th><th>Toggle</th></tr></thead>
@@ -1359,6 +1620,11 @@ async function renderCrewsStage(stage, refreshGlobalKpis) {
     </div>
   `;
 
+  document.getElementById('btnRecalcBudget').onclick = async () => {
+    const val = document.getElementById('crewBudgetCap').value.trim();
+    await renderCrewsStage(stage, refreshGlobalKpis, val ? Number(val) : null);
+  };
+
   stage.querySelectorAll('[data-crew-status]').forEach((sel) => {
     sel.onchange = async () => {
       await apiFetch(`/api/crews/${sel.getAttribute('data-crew-status')}/status`, {
@@ -1400,13 +1666,39 @@ async function renderCrewsStage(stage, refreshGlobalKpis) {
 }
 
 async function renderAuditStage(stage) {
-  const [acc, logs] = await Promise.all([
+  const [acc, logs, remData] = await Promise.all([
     apiFetch('/api/audit/accountability'),
     apiFetch('/api/audit/logs'),
+    apiFetch('/api/reminders'),
   ]);
 
   stage.innerHTML = `
     <div class="notice-banner">${escapeHtml(acc.notice)}</div>
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <h2 style="margin:0;font-size:17px;">Persistent Escalation & Inspection Reminders (${remData.reminders.length})</h2>
+        <button class="btn btn-sm" id="btnEvalReminders">Re-evaluate Reminders</button>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        ${
+          remData.reminders.length === 0
+            ? '<div style="color:var(--text-muted);">No active reminders.</div>'
+            : remData.reminders
+                .map(
+                  (r) => `
+                <div style="padding:8px 10px;border-left:3px solid ${r.severity === 'critical' || r.severity === 'high' ? '#ef4444' : '#eab308'};background:var(--bg-navy);border-radius:4px;display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                  <div>
+                    <strong>${escapeHtml(r.title)}</strong> <span class="badge badge-info">${escapeHtml(r.reminder_type)}</span>
+                    <div style="font-size:12px;color:var(--text-secondary);">${escapeHtml(r.detail)}</div>
+                  </div>
+                  ${r.status === 'active' ? `<button class="btn btn-sm" data-ack-rem="${r.id}">Acknowledge</button>` : '<span class="badge badge-low">Acknowledged</span>'}
+                </div>`
+                )
+                .join('')
+        }
+      </div>
+    </div>
 
     <div class="card">
       <h2 style="margin:0 0 8px;font-size:17px;">Accountability & Fairness Review Alerts (${acc.alerts.length})</h2>
@@ -1446,4 +1738,15 @@ async function renderAuditStage(stage) {
       </div>
     </div>
   `;
+
+  document.getElementById('btnEvalReminders').onclick = async () => {
+    await apiFetch('/api/reminders/evaluate', { method: 'POST', body: '{}' });
+    await renderAuditStage(stage);
+  };
+  stage.querySelectorAll('[data-ack-rem]').forEach((b) => {
+    b.onclick = async () => {
+      await apiFetch(`/api/reminders/${b.getAttribute('data-ack-rem')}/acknowledge`, { method: 'POST', body: '{}' });
+      await renderAuditStage(stage);
+    };
+  });
 }

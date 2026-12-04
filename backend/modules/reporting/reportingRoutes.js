@@ -15,6 +15,7 @@ const { haversineDistanceKm } = require('../../utils/geo');
 const { getWardByCodeOrId, evaluateGeoVerifyInput } = require('../geolocation/geoVerifyService');
 const { logAudit } = require('../audit/auditService');
 const { evaluateIncidentPriority } = require('../priority/priorityEngine');
+const { assessIncidentReliability } = require('../reliability/reliabilityService');
 
 const router = express.Router();
 
@@ -126,6 +127,27 @@ router.post(
       const initialQueue = isOtherUnknown ? 'manual_review' : 'incident_repair';
       const initialStatus = isOtherUnknown ? 'under_review' : 'reported';
 
+      const clientDraftId = req.body.clientDraftId ? String(req.body.clientDraftId).trim().slice(0, 80) : null;
+      if (clientDraftId) {
+        const dupDraft = await query(
+          'SELECT id, incident_code, status, workflow_queue, location_status, is_outside_ward FROM incidents WHERE client_draft_id = ? LIMIT 1',
+          [clientDraftId]
+        );
+        if (dupDraft.length > 0) {
+          const ex = dupDraft[0];
+          return res.status(200).json({
+            id: ex.id,
+            incidentCode: ex.incident_code,
+            status: ex.status,
+            workflowQueue: ex.workflow_queue,
+            locationStatus: ex.location_status,
+            isWithinWard: ex.is_outside_ward === 0,
+            duplicateDraftDeduplicated: true,
+            warnings: ['Offline draft already synchronized earlier; duplicate creation prevented.'],
+          });
+        }
+      }
+
       const created = await withTransaction(async (conn) => {
         const incidentCode = `INC-${new Date().getFullYear()}-${crypto.randomInt(10000, 99999)}`;
         const assetId = req.body.assetId ? Number(req.body.assetId) : null;
@@ -134,8 +156,8 @@ router.post(
           `INSERT INTO incidents (
             incident_code, ward_id, asset_id, category, issue_type, title, description,
             status, workflow_queue, evidence_status, location_status,
-            observations_json, missing_fields_json, report_count, is_outside_ward
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'unverified', ?, ?, ?, 1, ?)`,
+            observations_json, missing_fields_json, report_count, is_outside_ward, client_draft_id
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'unverified', ?, ?, ?, 1, ?, ?)`,
           [
             incidentCode,
             ward.id,
@@ -150,6 +172,7 @@ router.post(
             JSON.stringify(observations),
             JSON.stringify(missingFields),
             geoResult.isWithinWard ? 0 : 1,
+            clientDraftId,
           ]
         );
         const incidentId = incRes.insertId;
@@ -473,8 +496,11 @@ router.get('/:id', requireAuth, async (req, res) => {
       [incidentId]
     );
 
+    const reliability = assessIncidentReliability(inc, evidence);
+
     res.json({
       incident: inc,
+      reliability,
       evidence,
       reports,
       locationVerifications: locHistory,

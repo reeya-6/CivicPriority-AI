@@ -639,10 +639,13 @@ table.data-table tr:hover td {
     grid-template-columns: 1fr;
   }
   .left-nav {
-    flex-direction: row;
-    overflow-x: auto;
+    display: none;
+    flex-direction: column;
     border-right: none;
     border-bottom: 1px solid var(--border-subtle);
+  }
+  .command-layout.mobile-nav-open .left-nav {
+    display: flex;
   }
   .nav-collapsed .nav-label {
     display: inline;

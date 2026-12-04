@@ -2,7 +2,11 @@ const { query, withTransaction } = require('../../config/db');
 const { haversineDistanceKm } = require('../../utils/geo');
 const { logAudit } = require('../audit/auditService');
 
-async function computeGreedyCrewSchedule() {
+async function computeGreedyCrewSchedule({
+  budgetLimitInr = null,
+  hoursMultiplier = 1.0,
+  unavailableCrewCodes = [],
+} = {}) {
   const crews = await query('SELECT * FROM maintenance_crews ORDER BY id ASC');
   const unassignedIncidents = await query(
     `SELECT i.id, i.incident_code, i.category, i.issue_type, i.title, i.status, i.workflow_queue,
@@ -22,12 +26,22 @@ async function computeGreedyCrewSchedule() {
   );
 
   // Track mutable remaining hours & budget in-memory for scheduling simulation
-  const crewState = crews.map((c) => ({
-    ...c,
-    remainingHours: c.status === 'available' ? Number(c.max_daily_hours) : 0,
-    remainingBudget: Number(c.available_budget_inr),
-    assignedBatch: [],
-  }));
+  const unavailableSet = new Set(unavailableCrewCodes || []);
+  let globalRemainingBudget =
+    budgetLimitInr !== null && Number.isFinite(Number(budgetLimitInr))
+      ? Number(budgetLimitInr)
+      : null;
+
+  const crewState = crews.map((c) => {
+    const effectiveAvailable = c.status === 'available' && !unavailableSet.has(c.crew_code);
+    return {
+      ...c,
+      effectiveStatus: effectiveAvailable ? 'available' : unavailableSet.has(c.crew_code) ? 'off_duty' : c.status,
+      remainingHours: effectiveAvailable ? Number(c.max_daily_hours) * hoursMultiplier : 0,
+      remainingBudget: Number(c.available_budget_inr),
+      assignedBatch: [],
+    };
+  });
 
   const recommendations = [];
   const escalations = [];
@@ -40,10 +54,11 @@ async function computeGreedyCrewSchedule() {
     // Filter eligible available crews matching category or general, with enough hours & budget
     const eligible = crewState.filter(
       (c) =>
-        c.status === 'available' &&
+        c.effectiveStatus === 'available' &&
         (c.specialty_category === inc.category || c.specialty_category === 'general') &&
         c.remainingHours >= estHours &&
-        c.remainingBudget >= estCost
+        c.remainingBudget >= estCost &&
+        (globalRemainingBudget === null || globalRemainingBudget >= estCost)
     );
 
     if (eligible.length === 0) {
@@ -54,10 +69,15 @@ async function computeGreedyCrewSchedule() {
         category: inc.category,
         finalPriority: inc.final_priority,
         isEmergency,
-        reason: `No available ${inc.category} crew with sufficient daily capacity (${estHours}h) and budget (INR ${estCost}).`,
+        estimatedCostInr: estCost,
+        estimatedHours: estHours,
+        reason:
+          globalRemainingBudget !== null && globalRemainingBudget < estCost
+            ? `Configured ward budget remaining (INR ${globalRemainingBudget}) is below estimated cost (INR ${estCost}).`
+            : `No available ${inc.category} crew with sufficient daily capacity (${estHours}h) and budget (INR ${estCost}).`,
         recommendedEscalation: isEmergency
-          ? 'Immediate inter-ward emergency crew mobilization or contractor call-out required.'
-          : 'Reassign crew from lower-priority batch or request budget/crew augmentation.',
+          ? 'Immediate inter-ward emergency crew mobilization or emergency fund release required (priority NOT lowered).'
+          : 'Deferred due to capacity/budget constraints; keep visible in queue.',
       });
       continue;
     }
@@ -120,6 +140,9 @@ async function computeGreedyCrewSchedule() {
 
     chosen.remainingHours -= estHours;
     chosen.remainingBudget -= estCost;
+    if (globalRemainingBudget !== null) {
+      globalRemainingBudget -= estCost;
+    }
     chosen.assignedBatch.push({
       incidentCode: inc.incident_code,
       latitude: inc.latitude,
@@ -148,18 +171,29 @@ async function computeGreedyCrewSchedule() {
     });
   }
 
+  const totalEstimatedCostInr = recommendations.reduce((s, r) => s + r.estimatedCostInr, 0);
+  const totalCrewBudgetInr = crewState.reduce((s, c) => s + c.remainingBudget, 0);
+  const totalRemainingHours = Number(crewState.reduce((s, c) => s + c.remainingHours, 0).toFixed(1));
+  const unaddressedCriticalCount = escalations.filter((e) => e.isEmergency || e.finalPriority === 'Critical').length;
+
   return {
     disclaimer:
-      'Greedy resource allocation uses priority, crew availability, skill match, and straight-line Haversine distance. It does NOT claim real-time traffic route optimization.',
+      'Greedy resource allocation uses priority, crew availability, skill match, and straight-line Haversine distance. Costs are configurable demonstration estimates, and no live traffic routing is claimed.',
     recommendations,
     escalations,
+    selectedTasks: recommendations,
+    deferredTasks: escalations,
+    totalEstimatedCostInr,
+    remainingBudgetInr: globalRemainingBudget !== null ? globalRemainingBudget : totalCrewBudgetInr,
+    remainingHours: totalRemainingHours,
+    unaddressedCriticalCount,
     crewsSummary: crewState.map((c) => ({
       id: c.id,
       crewCode: c.crew_code,
       name: c.name,
       specialty: c.specialty_category,
-      status: c.status,
-      remainingHours: c.remainingHours,
+      status: c.effectiveStatus,
+      remainingHours: Number(c.remainingHours.toFixed(1)),
       remainingBudgetInr: c.remainingBudget,
     })),
   };
@@ -175,6 +209,7 @@ async function assignTaskToCrew({
   estimatedDurationHours = 2.5,
   estimatedCostInr = 6500,
   scheduledFor = null,
+  allowConcurrentOverride = false,
   officerUser,
   ipAddress = null,
 }) {
@@ -186,6 +221,21 @@ async function assignTaskToCrew({
     const crew = crewRows[0];
     if (crew.status === 'off_duty') {
       throw Object.assign(new Error(`Crew ${crew.crew_code} is currently off duty.`), { status: 400 });
+    }
+    // Prevent simultaneous incompatible active assignments unless explicitly overridden
+    if (!allowConcurrentOverride) {
+      const [activeCrewTasks] = await conn.execute(
+        `SELECT id, incident_id FROM task_assignments
+         WHERE crew_id = ? AND status IN ('in_progress', 'en_route')
+         LIMIT 1`,
+        [crewId]
+      );
+      if (activeCrewTasks.length > 0) {
+        throw Object.assign(
+          new Error(`Crew ${crew.crew_code} is already actively deployed on assignment #${activeCrewTasks[0].id}. Select another crew or mark previous task complete.`),
+          { status: 409 }
+        );
+      }
     }
 
     const workerId = fieldWorkerUserId || crew.lead_worker_user_id;

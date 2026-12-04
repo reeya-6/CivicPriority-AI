@@ -2,6 +2,47 @@ import { apiFetch, setCsrfToken, escapeHtml } from './api.js';
 import { mountCitizenPortal } from './citizenPortal.js';
 import { mountWorkerPortal } from './workerPortal.js';
 import { mountOfficerCommandCenter, inspectIncident } from './officerCommandCenter.js';
+import { getLang, setLang } from './i18n.js';
+import { clearAllOfflineDrafts } from './offlineStore.js';
+
+export function updateMapStatusBadge(statusInfo) {
+  const badge = document.getElementById('mapStatusBadge');
+  if (!badge || !statusInfo) return;
+  if (statusInfo.status === 'ok') {
+    badge.className = 'badge badge-low';
+    badge.textContent = `Map: ${statusInfo.provider}`;
+  } else if (statusInfo.status === 'schematic_fallback') {
+    badge.className = 'badge badge-warn';
+    badge.textContent = 'Map: Local Schematic';
+  } else {
+    badge.className = 'badge badge-info';
+    badge.textContent = `Map: ${statusInfo.provider || 'Fallback'}`;
+  }
+}
+
+function updateNetworkStatusBadge() {
+  const badge = document.getElementById('netStatusBadge');
+  if (!badge) return;
+  const online = navigator.onLine;
+  badge.className = online ? 'badge badge-low' : 'badge badge-warn';
+  badge.textContent = online ? 'Online' : 'Offline (Draft Mode)';
+}
+
+function bindGlobalSidebarToggle() {
+  const btn = document.getElementById('btnToggleNav');
+  if (!btn) return;
+  btn.onclick = () => {
+    const layout = document.getElementById('commandLayout');
+    if (!layout) return;
+    if (window.innerWidth <= 960) {
+      layout.classList.toggle('mobile-nav-open');
+    } else {
+      layout.classList.toggle('nav-collapsed');
+    }
+    // Trigger Leaflet resize cleanly if maps exist
+    window.dispatchEvent(new Event('resize'));
+  };
+}
 
 async function refreshGlobalKpis() {
   try {
@@ -12,13 +53,10 @@ async function refreshGlobalKpis() {
     document.getElementById('kpiCrews').textContent = kpi.availableCrews;
     document.getElementById('kpiPendingVerif').textContent = kpi.pendingRepairVerification;
 
-    // Disable non-essential animations automatically during active emergencies
     if (kpi.criticalIncidents > 0) {
       document.body.classList.add('reduced-motion');
     }
-  } catch (_err) {
-    // Ignore if unauthenticated
-  }
+  } catch (_err) {}
 }
 
 async function checkMlBadge() {
@@ -32,9 +70,7 @@ async function checkMlBadge() {
       badge.className = 'badge badge-warn';
       badge.textContent = 'Rule Fallback Mode';
     }
-  } catch (_err) {
-    // Ignore
-  }
+  } catch (_err) {}
 }
 
 async function setupNagrikMitra() {
@@ -101,6 +137,35 @@ async function setupNagrikMitra() {
 }
 
 async function bootstrap() {
+  // Bind navigation, theme, network & logout controls FIRST so map failure never blocks navigation
+  bindGlobalSidebarToggle();
+  updateNetworkStatusBadge();
+  window.addEventListener('online', updateNetworkStatusBadge);
+  window.addEventListener('offline', updateNetworkStatusBadge);
+
+  document.getElementById('btnTheme').onclick = () => {
+    const html = document.documentElement;
+    html.setAttribute('data-theme', html.getAttribute('data-theme') === 'light' ? 'dark' : 'light');
+  };
+  document.getElementById('btnReducedMotion').onclick = (e) => {
+    document.body.classList.toggle('reduced-motion');
+    e.target.textContent = document.body.classList.contains('reduced-motion') ? 'Motion: Reduced' : 'Motion: Auto';
+  };
+  document.getElementById('btnLangToggle').onclick = () => {
+    const next = setLang(getLang() === 'en' ? 'kn' : 'en');
+    document.getElementById('btnLangToggle').textContent = next === 'kn' ? 'ಕನ್ನಡ / EN' : 'EN / ಕನ್ನಡ';
+    window.location.reload();
+  };
+  document.getElementById('btnLangToggle').textContent = getLang() === 'kn' ? 'ಕನ್ನಡ / EN' : 'EN / ಕನ್ನಡ';
+
+  document.getElementById('btnLogout').onclick = async () => {
+    try {
+      await clearAllOfflineDrafts();
+      await apiFetch('/api/auth/logout', { method: 'POST', body: '{}' });
+    } catch (_err) {}
+    window.location.href = '/index.html';
+  };
+
   const me = await fetch('/api/auth/me').then((r) => r.json());
   if (me.csrfToken) setCsrfToken(me.csrfToken);
 
@@ -114,20 +179,6 @@ async function bootstrap() {
 
   const ward = await apiFetch('/api/ward');
   const mountEl = document.getElementById('workspaceMount');
-
-  // Theme & Reduced Motion toggles
-  document.getElementById('btnTheme').onclick = () => {
-    const html = document.documentElement;
-    html.setAttribute('data-theme', html.getAttribute('data-theme') === 'light' ? 'dark' : 'light');
-  };
-  document.getElementById('btnReducedMotion').onclick = (e) => {
-    document.body.classList.toggle('reduced-motion');
-    e.target.textContent = document.body.classList.contains('reduced-motion') ? 'Motion: Reduced' : 'Motion: Auto';
-  };
-  document.getElementById('btnLogout').onclick = async () => {
-    await apiFetch('/api/auth/logout', { method: 'POST', body: '{}' });
-    window.location.href = '/index.html';
-  };
 
   await refreshGlobalKpis();
   await checkMlBadge();

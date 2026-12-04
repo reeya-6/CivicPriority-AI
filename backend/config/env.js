@@ -25,6 +25,16 @@ const config = {
     minIntervalMs: Number(process.env.GEOCODING_MIN_INTERVAL_MS || 1100),
   },
   demoWardCode: process.env.DEMO_WARD_CODE || 'KA-BLR-W42',
+  maps: {
+    provider: process.env.MAP_PROVIDER || 'carto_dark',
+    googleMapsApiKey: process.env.GOOGLE_MAPS_API_KEY || '',
+    tileFallbackUrl: process.env.MAP_FALLBACK_TILE_URL || '',
+  },
+  reminders: {
+    overdueDaysThreshold: Number(process.env.REMINDER_OVERDUE_DAYS || 1),
+    unresolvedHighDaysThreshold: Number(process.env.REMINDER_UNRESOLVED_HIGH_DAYS || 3),
+    taskDeadlineGraceHours: Number(process.env.REMINDER_TASK_GRACE_HOURS || 48),
+  },
   paths: {
     root: path.resolve(__dirname, '../..'),
     uploads: path.resolve(__dirname, '../../uploads'),
