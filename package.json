@@ -1,0 +1,48 @@
+{
+  "name": "civicpriority-ai",
+  "version": "1.0.0",
+  "description": "CivicPriority AI — Beyond complaints. Before failures. Evidence-based public-infrastructure maintenance platform.",
+  "main": "backend/server.js",
+  "scripts": {
+    "start": "node backend/server.js",
+    "dev": "node --watch backend/server.js",
+    "db:init": "node backend/db/initDb.js",
+    "db:seed": "node backend/db/seed.js",
+    "ml:train": ".venv\\Scripts\\python.exe ml_service/generate_dataset.py && .venv\\Scripts\\python.exe ml_service/train_models.py",
+    "ml:serve": ".venv\\Scripts\\python.exe -m uvicorn ml_service.app:app --host 127.0.0.1 --port 8001",
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand --forceExit",
+    "test:ml": ".venv\\Scripts\\python.exe -m pytest ml_service/tests -v"
+  },
+  "keywords": [
+    "civic-tech",
+    "municipal-infrastructure",
+    "gis",
+    "explainable-ai",
+    "hackathon"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "bcrypt": "^6.0.0",
+    "chart.js": "^4.4.8",
+    "cookie-parser": "^1.4.7",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "express-rate-limit": "^7.5.0",
+    "express-session": "^1.18.1",
+    "gsap": "^3.12.7",
+    "helmet": "^8.0.0",
+    "leaflet": "^1.9.4",
+    "leaflet.heat": "^0.2.0",
+    "leaflet.markercluster": "^1.5.3",
+    "lucide": "^0.475.0",
+    "multer": "^1.4.5-lts.2",
+    "mysql-memory-server": "^1.18.0",
+    "mysql2": "^3.12.0",
+    "piexifjs": "^1.0.6",
+    "three": "^0.174.0"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0",
+    "supertest": "^7.0.0"
+  }
+}

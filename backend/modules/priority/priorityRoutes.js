@@ -1,0 +1,289 @@
+const express = require('express');
+const { query, withTransaction } = require('../../config/db');
+const { requireAuth, requireRole } = require('../../middleware/auth');
+const { getMlHealth, getModelComparison } = require('../ai/mlClient');
+const { evaluateIncidentPriority, recomputeAllActiveIncidents, parseJsonSafe } = require('./priorityEngine');
+const { logAudit } = require('../audit/auditService');
+
+const router = express.Router();
+
+const WHAT_IF_SCENARIOS = {
+  alternative_entrance_unknown: {
+    label: 'Alternative entrance unknown',
+    patch: {
+      usable_alternative_access: 'unknown',
+      alternative_accessible_entrance: 'unknown',
+      accessibility_obstruction: 'severe',
+      safety_risk: 'high',
+    },
+  },
+  accessible_alternative_confirmed_open: {
+    label: 'Accessible alternative entrance confirmed open',
+    patch: {
+      usable_alternative_access: 'yes_accessible',
+      alternative_accessible_entrance: 'yes_confirmed',
+      accessibility_obstruction: 'minor',
+      safety_risk: 'moderate',
+      observed_functional_condition: 'partially_impaired',
+    },
+  },
+  alternative_entrance_stairs: {
+    label: 'Alternative entrance contains stairs',
+    patch: {
+      usable_alternative_access: 'stair_only',
+      alternative_accessible_entrance: 'stairs_only',
+      accessibility_obstruction: 'severe',
+      safety_risk: 'high',
+    },
+  },
+  no_accessible_alternative: {
+    label: 'No accessible alternative',
+    patch: {
+      usable_alternative_access: 'none',
+      alternative_accessible_entrance: 'no_accessible_alternative',
+      accessibility_obstruction: 'severe',
+      safety_risk: 'critical',
+    },
+  },
+  flooding_cleared_verified: {
+    label: 'Flooding cleared and verified',
+    patch: {
+      damage_severity: 'low',
+      observed_functional_condition: 'functional',
+      safety_risk: 'low',
+      accessibility_obstruction: 'none',
+      usable_alternative_access: 'yes_accessible',
+      alternative_accessible_entrance: 'yes_confirmed',
+    },
+  },
+};
+
+router.get('/ml-health', requireAuth, async (_req, res) => {
+  const health = await getMlHealth();
+  res.json(health);
+});
+
+router.get('/models/comparison', requireAuth, requireRole('ward_officer', 'field_worker'), async (_req, res) => {
+  const comparison = await getModelComparison();
+  res.json(comparison);
+});
+
+router.post('/recompute-all', requireAuth, requireRole('ward_officer'), async (req, res) => {
+  try {
+    const forceOfflineMl = Boolean(req.body && req.body.forceOfflineMl);
+    const results = await recomputeAllActiveIncidents({ forceOfflineMl });
+    await logAudit({
+      actorUserId: req.user.id,
+      actorRole: req.user.role,
+      actionType: 'PRIORITY_RECOMPUTE_ALL',
+      entityType: 'ward',
+      entityId: req.user.wardId || 1,
+      details: { count: results.length, forceOfflineMl },
+      ipAddress: req.ip,
+    });
+    res.json({ count: results.length, results });
+  } catch (err) {
+    res.status(500).json({ error: err.message || 'Failed to recompute priorities.' });
+  }
+});
+
+router.post('/incidents/:id/evaluate', requireAuth, requireRole('ward_officer'), async (req, res) => {
+  try {
+    const rows = await query('SELECT * FROM incidents WHERE id = ?', [Number(req.params.id)]);
+    if (rows.length === 0) {
+      return res.status(404).json({ error: 'Incident not found.' });
+    }
+    const result = await evaluateIncidentPriority(rows[0], {
+      persist: true,
+      includeShap: true,
+      forceOfflineMl: Boolean(req.body && req.body.forceOfflineMl),
+    });
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: err.message || 'Evaluation failed.' });
+  }
+});
+
+router.get('/queue', requireAuth, requireRole('ward_officer', 'field_worker'), async (_req, res) => {
+  try {
+    const rows = await query(
+      `SELECT i.id, i.incident_code, i.category, i.issue_type, i.title, i.status,
+              i.workflow_queue, i.evidence_status, i.location_status, i.report_count,
+              i.deferral_count, i.is_outside_ward, i.reported_at, i.resolved_at,
+              l.latitude, l.longitude, l.landmark, l.road_name, l.nearby_address,
+              a.asset_code, a.name AS asset_name, a.zone_name,
+              pd.initial_ml_priority, pd.safety_adjusted_priority, pd.final_priority,
+              pd.safety_rules_triggered_json, pd.decision_trace_json, pd.recommended_action,
+              pd.rank_score, pd.days_unresolved,
+              pp.predicted_class, pp.class_probabilities_json, pp.shap_values_json,
+              pp.top_contributors_json, pp.missing_data_warnings_json, pp.is_fallback_mode
+       FROM incidents i
+       LEFT JOIN incident_locations l ON l.incident_id = i.id AND l.is_current_active = 1
+       LEFT JOIN infrastructure_assets a ON a.id = i.asset_id
+       LEFT JOIN priority_decisions pd ON pd.incident_id = i.id AND pd.is_current = 1
+       LEFT JOIN priority_predictions pp ON pp.id = pd.prediction_id
+       WHERE i.status != 'merged_duplicate'
+       ORDER BY COALESCE(pd.rank_score, 0) DESC, i.reported_at ASC`
+    );
+
+    const emergencyReview = [];
+    const incidentRepair = [];
+    const manualReview = [];
+    const resolved = [];
+
+    for (const r of rows) {
+      if (r.status === 'verified_resolved' || r.workflow_queue === 'resolved') {
+        resolved.push(r);
+      } else if (r.workflow_queue === 'emergency_review') {
+        emergencyReview.push(r);
+      } else if (r.workflow_queue === 'manual_review') {
+        manualReview.push(r);
+      } else {
+        incidentRepair.push(r);
+      }
+    }
+
+    res.json({
+      emergencyReview,
+      incidentRepair,
+      manualReview,
+      resolved,
+      totalActive: emergencyReview.length + incidentRepair.length + manualReview.length,
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to load priority queues.' });
+  }
+});
+
+// What-If Simulator ("Why This Site Before That One?") — NEVER mutates DB
+router.post('/what-if', requireAuth, requireRole('ward_officer'), async (req, res) => {
+  try {
+    const incidentACode = req.body.incidentACode || 'INC-2026-001';
+    const incidentBCode = req.body.incidentBCode || 'INC-2026-002';
+    const conditionKey = req.body.conditionKey || 'alternative_entrance_unknown';
+    const customPatch = req.body.customPatch || null;
+    const forceOfflineMl = Boolean(req.body.forceOfflineMl);
+
+    const rows = await query(
+      'SELECT * FROM incidents WHERE incident_code IN (?, ?)',
+      [incidentACode, incidentBCode]
+    );
+    const incA = rows.find((r) => r.incident_code === incidentACode);
+    const incB = rows.find((r) => r.incident_code === incidentBCode);
+
+    if (!incA || !incB) {
+      return res.status(404).json({ error: 'Comparison incidents not found.' });
+    }
+
+    const scenario = WHAT_IF_SCENARIOS[conditionKey];
+    if (!scenario && !customPatch) {
+      return res.status(400).json({ error: 'Invalid simulation conditionKey.' });
+    }
+    const patch = customPatch || scenario.patch;
+
+    // Baseline calculations (read-only)
+    const evalA = await evaluateIncidentPriority(incA, { persist: false, includeShap: true, forceOfflineMl });
+    const evalBPrev = await evaluateIncidentPriority(incB, { persist: false, includeShap: true, forceOfflineMl });
+
+    // Simulated calculation on Incident B (read-only)
+    const evalBSim = await evaluateIncidentPriority(incB, {
+      observationsOverride: patch,
+      persist: false,
+      includeShap: true,
+      forceOfflineMl,
+    });
+
+    const sortPair = (a, b) =>
+      [a, b].sort((x, y) => y.rankScore - x.rankScore).map((item) => ({
+        incidentCode: item.incidentCode,
+        finalPriority: item.finalPriority,
+        rankScore: item.rankScore,
+      }));
+
+    const queueOrderBefore = sortPair(evalA, evalBPrev);
+    const queueOrderAfter = sortPair(evalA, evalBSim);
+
+    res.json({
+      decidingQuestion: 'Does the clinic have another usable step-free entrance?',
+      mutatedDatabase: false,
+      conditionKey,
+      conditionLabel: scenario ? scenario.label : 'Custom Simulation',
+      appliedPatch: patch,
+      incidentA: {
+        ...evalA,
+        title: incA.title,
+        reportCount: incA.report_count,
+      },
+      incidentBPrevious: {
+        ...evalBPrev,
+        title: incB.title,
+        reportCount: incB.report_count,
+      },
+      incidentBSimulated: {
+        ...evalBSim,
+        title: incB.title,
+        reportCount: incB.report_count,
+      },
+      queueOrderBefore,
+      queueOrderAfter,
+      rankingShifted: queueOrderBefore[0].incidentCode !== queueOrderAfter[0].incidentCode,
+      availableScenarios: Object.entries(WHAT_IF_SCENARIOS).map(([key, val]) => ({
+        key,
+        label: val.label,
+      })),
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message || 'What-If simulation failed.' });
+  }
+});
+
+// Explicit officer confirmation to save a verified observation from What-If Simulator
+router.post('/what-if/apply', requireAuth, requireRole('ward_officer'), async (req, res) => {
+  try {
+    const incidentCode = req.body.incidentCode || 'INC-2026-002';
+    const conditionKey = req.body.conditionKey;
+    const confirmationNote = String(req.body.confirmationNote || '').trim();
+    const scenario = WHAT_IF_SCENARIOS[conditionKey];
+    if (!scenario) {
+      return res.status(400).json({ error: 'Valid conditionKey is required.' });
+    }
+    if (confirmationNote.length < 5) {
+      return res.status(400).json({ error: 'Officer verification confirmation note is required (min 5 chars).' });
+    }
+
+    const rows = await query('SELECT * FROM incidents WHERE incident_code = ?', [incidentCode]);
+    if (rows.length === 0) {
+      return res.status(404).json({ error: 'Incident not found.' });
+    }
+    const inc = rows[0];
+    const currentObs = parseJsonSafe(inc.observations_json, {});
+    const updatedObs = { ...currentObs, ...scenario.patch };
+
+    await withTransaction(async (conn) => {
+      await conn.execute(
+        `UPDATE incidents
+         SET observations_json = ?, evidence_status = 'verified'
+         WHERE id = ?`,
+        [JSON.stringify(updatedObs), inc.id]
+      );
+      await logAudit({
+        actorUserId: req.user.id,
+        actorRole: req.user.role,
+        actionType: 'WHAT_IF_OBSERVATION_CONFIRMED',
+        entityType: 'incident',
+        entityId: inc.id,
+        details: { incidentCode, conditionKey, confirmationNote, patch: scenario.patch },
+        ipAddress: req.ip,
+        conn,
+      });
+    });
+
+    const refreshedRows = await query('SELECT * FROM incidents WHERE id = ?', [inc.id]);
+    const decision = await evaluateIncidentPriority(refreshedRows[0], { persist: true, includeShap: true });
+    res.json({ ok: true, incidentCode, decision });
+  } catch (err) {
+    res.status(500).json({ error: err.message || 'Failed to apply verified observation.' });
+  }
+});
+
+module.exports = router;

@@ -1,0 +1,10 @@
+node_modules/
+.venv/
+.env
+uploads/
+*.log
+.mysql-data/
+ml_service/__pycache__/
+ml_service/tests/__pycache__/
+.pytest_cache/
+coverage/

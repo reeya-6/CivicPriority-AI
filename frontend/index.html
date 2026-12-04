@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CivicPriority AI — Beyond complaints. Before failures.</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+  <script src="/vendor/lucide/lucide.min.js"></script>
+  <script src="/vendor/gsap/gsap.min.js"></script>
+</head>
+<body class="landing-body">
+  <div class="cursor-grid-reveal" id="cursorGrid" aria-hidden="true"></div>
+
+  <div class="landing-shell">
+    <nav class="landing-nav">
+      <div class="brand-lockup">
+        <div class="brand-mark">CP</div>
+        <div>
+          <strong style="font-size:16px;">CivicPriority AI</strong>
+          <div style="font-size:11px;color:var(--text-muted);">Beyond complaints. Before failures.</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+        <button class="btn btn-sm" id="btnToggleTheme">Light / Dark</button>
+        <button class="btn btn-sm" id="btnOpenAuth">Sign In / Register</button>
+        <a class="btn btn-primary btn-sm" href="/app.html">Open Workspace</a>
+      </div>
+    </nav>
+
+    <section class="hero-grid">
+      <div class="hero-copy reveal-section">
+        <span class="badge badge-info">Evidence-Based Public-Infrastructure Maintenance</span>
+        <h1 class="hero-title">
+          Beyond complaints.<br />
+          <span style="color:var(--accent-teal);">Before failures.</span>
+        </h1>
+        <p style="color:var(--text-secondary);max-width:60ch;margin-bottom:18px;">
+          An intelligent municipal decision-support prototype built for Indian local governance.
+          Combines <strong>GeoVerify</strong> incident-site location intelligence, explainable
+          <strong>Random Forest + SHAP</strong> priority triage, deterministic emergency safety overrides,
+          and <strong>Silent Zone Intelligence</strong> to surface overdue infrastructure even where zero citizen complaints exist.
+        </p>
+        <div class="notice-banner" style="margin-bottom:18px;">
+          <strong>Synthetic Demonstration Scope:</strong> Features a fictional demonstration ward in Karnataka
+          (<em>Ward 42 — Indiranagar-East Demo Ward</em>) with synthetic data. Does not claim nationwide live coverage or structural safety certification.
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <button class="btn btn-primary" data-demo-login="ward_officer">Launch Ward Officer Command Center</button>
+          <button class="btn" data-demo-login="citizen">Citizen Portal (GeoVerify Demo)</button>
+          <button class="btn" data-demo-login="field_worker">Field Worker Portal</button>
+        </div>
+      </div>
+
+      <div class="hero-visual-box reveal-section" id="heroCanvasWrap">
+        <!-- Optional Three.js abstract civic network canvas with static SVG fallback -->
+        <svg id="heroFallbackSvg" width="100%" height="100%" viewBox="0 0 420 300" aria-label="Abstract municipal infrastructure grid">
+          <defs>
+            <linearGradient id="gTeal" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#14b8a6" stop-opacity="0.8"/>
+              <stop offset="100%" stop-color="#06b6d4" stop-opacity="0.25"/>
+            </linearGradient>
+          </defs>
+          <g stroke="rgba(148,163,184,0.22)" stroke-width="1">
+            <line x1="30" y1="70" x2="390" y2="70" />
+            <line x1="30" y1="150" x2="390" y2="150" />
+            <line x1="30" y1="230" x2="390" y2="230" />
+            <line x1="90" y1="30" x2="90" y2="270" />
+            <line x1="210" y1="30" x2="210" y2="270" />
+            <line x1="330" y1="30" x2="330" y2="270" />
+          </g>
+          <rect x="75" y="55" width="30" height="30" rx="6" fill="url(#gTeal)"/>
+          <circle cx="210" cy="150" r="16" fill="#ef4444" opacity="0.85"/>
+          <circle cx="330" cy="70" r="12" fill="#a855f7" opacity="0.85"/>
+          <circle cx="90" cy="230" r="11" fill="#eab308" opacity="0.85"/>
+          <circle cx="330" cy="230" r="11" fill="#22c55e" opacity="0.85"/>
+          <path d="M90 70 L210 150 L330 70 M210 150 L90 230 M210 150 L330 230" stroke="#14b8a6" stroke-width="2" fill="none" stroke-dasharray="4 4"/>
+        </svg>
+        <canvas id="heroThreeCanvas" class="hidden" style="width:100%;height:100%;display:block;"></canvas>
+        <div class="hero-visual-caption">
+          Abstract infrastructure topology visualization (decorative only — GIS coordinates live inside Ward 42 map).
+        </div>
+      </div>
+    </section>
+
+    <section class="reveal-section" style="margin-top:20px;">
+      <h2 style="margin:0 0 6px;font-size:18px;">Five Municipal Infrastructure Domains + Manual Review Intake</h2>
+      <p style="margin:0;color:var(--text-muted);font-size:13px;">Category-specific observation schemas prevent missing context and route unusual defects safely.</p>
+      <div class="category-grid">
+        <div class="card">
+          <span class="badge badge-high">Roads</span>
+          <h3 style="margin:10px 0 4px;font-size:14px;">Carriageways & Footpaths</h3>
+          <p style="margin:0;font-size:12px;color:var(--text-muted);">Pothole dimensions, traffic & pedestrian exposure, step-free walkway continuity.</p>
+        </div>
+        <div class="card">
+          <span class="badge badge-critical">Drainage</span>
+          <h3 style="margin:10px 0 4px;font-size:14px;">Stormwater & Culverts</h3>
+          <p style="margin:0;font-size:12px;color:var(--text-muted);">Missing covers in pedestrian crossings, silt blockage, monsoon overflow.</p>
+        </div>
+        <div class="card">
+          <span class="badge badge-info">Water Networks</span>
+          <h3 style="margin:10px 0 4px;font-size:14px;">Mains & Standposts</h3>
+          <p style="margin:0;font-size:12px;color:var(--text-muted);">Pressurized leaks, supply disruption, turbidity/contamination flags, clinic dependency.</p>
+        </div>
+        <div class="card">
+          <span class="badge badge-medium">Streetlights</span>
+          <h3 style="margin:10px 0 4px;font-size:14px;">Poles & Electrical Safety</h3>
+          <p style="margin:0;font-size:12px;color:var(--text-muted);">Exposed live wire triggers, pole integrity, nighttime school/transit visibility.</p>
+        </div>
+        <div class="card">
+          <span class="badge badge-proactive">Public Buildings</span>
+          <h3 style="margin:10px 0 4px;font-size:14px;">Clinics, Schools & Libraries</h3>
+          <p style="margin:0;font-size:12px;color:var(--text-muted);">Step-free entrance accessibility, overdue inspection tracking, condition history.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="reveal-section" style="margin-top:30px;">
+      <h2 style="margin:0 0 6px;font-size:18px;">Hackathon Demo Credentials (Role-Based Access)</h2>
+      <div class="demo-creds-grid">
+        <div class="card">
+          <strong style="color:var(--accent-cyan);">Ward Officer</strong>
+          <div style="font-family:var(--font-mono);font-size:12px;margin:6px 0;">
+            officer@civicpriority.demo<br />DemoOfficer@123
+          </div>
+          <button class="btn btn-primary btn-sm" data-demo-login="ward_officer">Login as Ward Officer</button>
+        </div>
+        <div class="card">
+          <strong style="color:var(--accent-teal);">Citizen</strong>
+          <div style="font-family:var(--font-mono);font-size:12px;margin:6px 0;">
+            citizen@civicpriority.demo<br />DemoCitizen@123
+          </div>
+          <button class="btn btn-sm" data-demo-login="citizen">Login as Citizen</button>
+        </div>
+        <div class="card">
+          <strong style="color:#d8b4fe;">Field Worker</strong>
+          <div style="font-family:var(--font-mono);font-size:12px;margin:6px 0;">
+            worker1@civicpriority.demo<br />DemoWorker@123
+          </div>
+          <button class="btn btn-sm" data-demo-login="field_worker">Login as Field Worker</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Auth Modal -->
+  <div class="modal-backdrop hidden" id="authModal">
+    <div class="modal-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <h3 style="margin:0;" id="authModalTitle">Sign In to CivicPriority AI</h3>
+        <button class="btn btn-sm" id="btnCloseAuth">Close</button>
+      </div>
+      <div style="display:flex;gap:8px;margin-bottom:14px;">
+        <button class="btn btn-sm btn-primary" id="tabLogin">Sign In</button>
+        <button class="btn btn-sm" id="tabRegister">Citizen Register</button>
+      </div>
+      <form id="authForm">
+        <div class="field-group hidden" id="regNameWrap">
+          <label for="authFullName">Full Name</label>
+          <input class="input" id="authFullName" type="text" placeholder="e.g. Ananya Hegde" />
+        </div>
+        <div class="field-group">
+          <label for="authEmail">Email Address</label>
+          <input class="input" id="authEmail" type="email" required placeholder="citizen@civicpriority.demo" />
+        </div>
+        <div class="field-group">
+          <label for="authPassword">Password</label>
+          <input class="input" id="authPassword" type="password" required placeholder="Min 8 characters" />
+        </div>
+        <div id="authError" class="notice-banner notice-danger hidden" style="margin-bottom:12px;"></div>
+        <button class="btn btn-primary" type="submit" style="width:100%;" id="authSubmitBtn">Sign In</button>
+      </form>
+    </div>
+  </div>
+
+  <script type="module" src="/js/landing.js"></script>
+</body>
+</html>

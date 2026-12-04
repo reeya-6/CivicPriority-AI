@@ -1,0 +1,202 @@
+{
+  "generated_at": "2026-12-04T11:52:05.571828+00:00",
+  "dataset_disclaimer": "All metrics are computed on held-out synthetic scenarios generated under documented engineering assumptions. Performance on synthetic labels does NOT establish real-world municipal effectiveness.",
+  "split_sizes": {
+    "total": 7500,
+    "train": 4469,
+    "validation": 1527,
+    "test": 1504,
+    "unique_scenario_groups": 5727
+  },
+  "random_forest": {
+    "version": "rf-civicpriority-v1.0",
+    "validation": {
+      "accuracy": 0.8324,
+      "macro_precision": 0.8467,
+      "macro_recall": 0.829,
+      "macro_f1": 0.8333,
+      "critical_recall": 0.9119,
+      "per_class_recall": {
+        "Critical": 0.9119,
+        "High": 0.731,
+        "Medium": 0.8478,
+        "Low": 0.8252
+      },
+      "confusion_matrix_labels": [
+        "Critical",
+        "High",
+        "Medium",
+        "Low"
+      ],
+      "confusion_matrix": [
+        [
+          466,
+          45,
+          0,
+          0
+        ],
+        [
+          23,
+          318,
+          94,
+          0
+        ],
+        [
+          0,
+          48,
+          284,
+          3
+        ],
+        [
+          0,
+          0,
+          43,
+          203
+        ]
+      ],
+      "test_samples": 1527
+    },
+    "test": {
+      "accuracy": 0.8132,
+      "macro_precision": 0.8348,
+      "macro_recall": 0.8227,
+      "macro_f1": 0.8234,
+      "critical_recall": 0.8554,
+      "per_class_recall": {
+        "Critical": 0.8554,
+        "High": 0.7046,
+        "Medium": 0.8906,
+        "Low": 0.8402
+      },
+      "confusion_matrix_labels": [
+        "Critical",
+        "High",
+        "Medium",
+        "Low"
+      ],
+      "confusion_matrix": [
+        [
+          420,
+          71,
+          0,
+          0
+        ],
+        [
+          42,
+          334,
+          98,
+          0
+        ],
+        [
+          0,
+          32,
+          285,
+          3
+        ],
+        [
+          0,
+          0,
+          35,
+          184
+        ]
+      ],
+      "test_samples": 1504
+    }
+  },
+  "decision_tree": {
+    "version": "dt-baseline-v1.0",
+    "validation": {
+      "accuracy": 0.7367,
+      "macro_precision": 0.745,
+      "macro_recall": 0.7442,
+      "macro_f1": 0.7423,
+      "critical_recall": 0.863,
+      "per_class_recall": {
+        "Critical": 0.863,
+        "High": 0.5402,
+        "Medium": 0.6955,
+        "Low": 0.878
+      },
+      "confusion_matrix_labels": [
+        "Critical",
+        "High",
+        "Medium",
+        "Low"
+      ],
+      "confusion_matrix": [
+        [
+          441,
+          66,
+          4,
+          0
+        ],
+        [
+          53,
+          235,
+          145,
+          2
+        ],
+        [
+          6,
+          77,
+          233,
+          19
+        ],
+        [
+          0,
+          3,
+          27,
+          216
+        ]
+      ],
+      "test_samples": 1527
+    },
+    "test": {
+      "accuracy": 0.7194,
+      "macro_precision": 0.7293,
+      "macro_recall": 0.736,
+      "macro_f1": 0.7311,
+      "critical_recall": 0.8187,
+      "per_class_recall": {
+        "Critical": 0.8187,
+        "High": 0.5717,
+        "Medium": 0.6813,
+        "Low": 0.8721
+      },
+      "confusion_matrix_labels": [
+        "Critical",
+        "High",
+        "Medium",
+        "Low"
+      ],
+      "confusion_matrix": [
+        [
+          402,
+          84,
+          5,
+          0
+        ],
+        [
+          71,
+          271,
+          130,
+          2
+        ],
+        [
+          3,
+          71,
+          218,
+          28
+        ],
+        [
+          0,
+          2,
+          26,
+          191
+        ]
+      ],
+      "test_samples": 1504
+    },
+    "tree_rules_preview": "|--- safety_risk_low <= 0.50\n|   |--- accessibility_obstruction_severe <= 0.50\n|   |   |--- safety_risk_critical <= 0.50\n|   |   |   |--- damage_severity_severe <= 0.50\n|   |   |   |   |--- accessibility_obstruction_moderate <= 0.50\n|   |   |   |   |   |--- truncated branch of depth 4\n|   |   |   |   |--- accessibility_obstruction_moderate >  0.50\n|   |   |   |   |   |--- truncated branch of depth 4\n|   |   |   |--- damage_severity_severe >  0.50\n|   |   |   |   |--- accessibility_obstruction_moderate <= 0.50\n|   |   |   |   |   |--- truncated branch of depth 4\n|   |   |   |   |--- accessibility_obstruction_moderate >  0.50\n|   |   |   |   |   |--- truncated branch of depth 4\n|   |   |--- safety_risk_critical >  0.50\n|   |   |   |--- accessibility_obstruction_none <= 0.50\n|   |   |   |   |--- damage_severity_low <= 0.50\n|   |   |   |   |   |--- truncated branch of depth 4\n|   |   |   |   |--- damage_severity_low >  0.50\n|   |   |   |   |   |--- truncated branch of depth 2\n|   |   |   |--- accessibility_obstruction_none >  0.50\n|   |   |   |   |--- damage_severity_severe <= 0.50\n|   |   |   |   |   |--- truncated branch of depth 4\n|   |   |   |   |--- damage_severity_severe >  0.50\n|   |   |   |   |   |--- truncated branch of depth 4\n|   |--- accessibility_obstruction_severe >  0.50\n|   |   |--- usable_alternative_access_yes_accessible <= 0.50\n|   |   |   |--- damage_severity_low <= 0.50\n|   |   |   |   |--- essential_service_dependency_none <= 0.50\n|   |   |   |   |   |--- truncated branch of depth 4\n|   |   |   |   |--- essential_service_dependency_none >  0.50\n|   |   |   |   |   |--- truncated branch of depth 2\n|   |   |   |--- damage_severity_low >  0.50\n|   |   |   |   |--- days_unresolved <= 15.50\n|   |   |   |   |   |--- class: Medium\n|   |   |   |   |--- days_unresolved >  15.50\n|   |   |   |   |   |--- truncated branch of depth 3\n|   |   |--- usable_alternative_access_yes_accessible >  0.50\n|   |   |   |--- essential_service_dependency_critical <= 0.50\n|   |   |   |   |--- safety_risk_unknown <= 0.50\n|   |   |   |   |   |--- truncated branch of depth 4\n|   |   |   |   |--- safety_risk_unknown >  0.50\n|   |   |   |   |   |--- class: Medium\n|   |   |   |--- essential_service_dependency_critical >  0.50\n|   |   |   |   |--- safety_risk_moderate <= 0.50\n|   |   |   |   |   |--- truncated branch of depth 2\n|   |   |   |   |--- safety_risk_moderate >  0.50\n|   |   |   |   |   |--- class: Critical\n|--- safety_risk_low >  0.50\n|   |--- damage_severity_low <= 0.50\n|   |   |--- observed_functional_condition_functional <= 0.50\n|   |   |   |--- accessibility_obstruction_severe <= 0.50\n|   |   |   |   |--- observed_functional_condition_hazardous <= 0.50\n|   |   |   |   |   |--- truncated branch of depth 4\n|   |   |   |   |--- observed_functional_condition_hazardous >  0.50\n|   |   |   |   |   |--- truncated branch of depth 2\n|   |   |   |--- accessibility_obstruction_severe >  0.50\n|   |   |   |   |--- usable_alternative_access_yes_accessible <= 0.50\n|   |   |   |   |   |--- truncated branch of depth 3\n|   |   |   |   |--- usable_alternative_access_yes_accessible >  0.50\n|   |   |   |   |   |--- class: Medium\n|   |   |--- observed_functional_condition_functional >  0.50\n|   |   |   |--- accessibility_obstruction_none <= 0.50\n|   |   |   |   |--- days_unresolved <= 36.00\n|   |   |   |   |   |--- truncated branch of depth 3\n|   |   |   |   |--- days_unresolved >  36.00\n|   |   |   |   |   |--- truncated branch of depth 3\n|   |   |   |--- accessibility_obstruction_none >  0.50\n|   |   |   |   |--- seasonal_exposure_none <= 0.50\n|   |   |   |   |   |--- class: Low\n|   |   |   |   |--- seasonal_exposure_none >  0.50\n|   |   |   |   |   |--- class: Low\n|   |--- damage_severity_low >  0.50\n|   |   |--- days_unresolved <= 24.00\n|   |   |   |--- seasonal_exposure_none <= 0.50\n|   |   |   |   |--- previous_maintenance_attempts <= 1.50\n|   |   |   |   |   |--- class: Low\n|   |   |   |   |--- previous_maintenance_attempts >  1.50\n|   |   |   |   |   |--- class: Medium\n|   |   |   |--- seasonal_exposure_none >  0.50\n|   |   |   |   |--- previous_maintenance_attempts <= 0.50\n|   |   |   |   |   |--- truncated branch of depth 2\n|   |   |   |   |--- previous_maintenance_attempts >  0.50\n|   |   |   |   |   |--- truncated branch of depth 2\n|   |   |--- days_unresolved >  24.00\n|   |   |   |--- accessibility_obstruction_none <= 0.50\n|   |   |   |   |--- previous_maintenance_attempts <= 0.50\n|   |   |   |   |   |--- class: Low\n|   |   |   |   |--- previous_maintenance_attempts >  0.50\n|   |   |   |   |   |--- truncated branch of depth 3\n|   |   |   |--- accessibility_obstruction_none >  0.50\n|   |   |   |   |--- days_unresolved <= 50.50\n|   |   |   |   |   |--- class: Medium\n|   |   |   |   |--- days_unresolved >  50.50\n|   |   |   |   |   |--- class: Low\n"
+  }
+}

@@ -1,0 +1,7 @@
+# CivicPriority AI — Synthetic Dataset & Label-Generation Policy
+
+1. **Purpose:** Train and evaluate prototype maintenance priority classifiers (`RandomForestClassifier` and baseline `DecisionTreeClassifier`) across 5 municipal infrastructure categories (`roads`, `drainage`, `water_networks`, `streetlights`, `public_buildings`).
+2. **Non-Real Data Disclaimer:** All 7,500 rows in `ml_service/data/synthetic_incidents.csv` are synthetically generated (`SEED = 42`). They do **not** represent historical municipal incident outcomes, and evaluation metrics on held-out synthetic splits do **not** prove real-world operational effectiveness.
+3. **Excluded Features (Fairness Guardrails):** Citizen identity, phone/email, wealth, caste, religion, political affiliation, ward affluence, and citizen `report_count` are strictly excluded from model features and synthetic label generation.
+4. **Missingness & Edge Cases:** The generator explicitly injects missing numeric observations (`NaN`), `'unknown'` categorical states, low-usage high-risk scenarios, non-emergency minor defects, and accessibility traps (e.g., `stair_only` or `unknown` alternative step-free access at essential buildings).
+5. **Leakage Prevention:** Train (60%), validation (20%), and test (20%) splits are partitioned using `GroupShuffleSplit` keyed on `scenario_group` so identical feature-combination archetypes never span across training and held-out test splits.
