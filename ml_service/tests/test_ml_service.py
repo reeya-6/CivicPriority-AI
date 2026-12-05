@@ -107,3 +107,56 @@ def test_model_comparison_metrics_present():
     assert data["split_sizes"]["total"] == 7500
     assert data["random_forest"]["test"]["accuracy"] > 0.5
     assert data["decision_tree"]["test"]["accuracy"] > 0.5
+
+
+def test_decision_tree_artifact_loaded_and_predicts():
+    from app import STATE, prepare_dataframe
+
+    dt_bundle = STATE["dt_bundle"]
+    assert dt_bundle is not None
+    assert dt_bundle["version"] == "dt-baseline-v1.0"
+    df, _ = prepare_dataframe(
+        {
+            "category": "roads",
+            "damage_severity": "severe",
+            "observed_functional_condition": "hazardous",
+            "safety_risk": "critical",
+            "pedestrian_exposure": "high",
+            "vehicle_exposure": "high",
+            "essential_service_dependency": "high",
+            "accessibility_obstruction": "severe",
+            "usable_alternative_access": "none",
+            "seasonal_exposure": "heavy_rainfall",
+            "days_unresolved": 5,
+            "previous_maintenance_attempts": 1,
+        },
+        5,
+    )
+    pred = str(dt_bundle["pipeline"].predict(df)[0])
+    assert pred in ("Critical", "High", "Medium", "Low")
+
+
+def test_production_requires_secure_internal_key(monkeypatch):
+    from app import on_startup
+
+    monkeypatch.setenv("RENDER", "true")
+    monkeypatch.setenv("INTERNAL_ML_API_KEY", "civicpriority-internal-ml-key-2026")
+    with pytest.raises(RuntimeError):
+        on_startup()
+
+    misconf = client.post("/predict", json={"observations": {}}, headers={"X-Internal-ML-Key": "civicpriority-internal-ml-key-2026"})
+    assert misconf.status_code == 503
+
+    monkeypatch.setenv("INTERNAL_ML_API_KEY", "short")
+    with pytest.raises(RuntimeError):
+        on_startup()
+
+    strong_key = "prod-civicpriority-render-secret-9f3a2c"
+    monkeypatch.setenv("INTERNAL_ML_API_KEY", strong_key)
+    on_startup()
+
+    denied = client.post("/predict", json={"observations": {}}, headers=HEADERS)
+    assert denied.status_code == 403
+
+    allowed = client.post("/predict", json={"observations": {}}, headers={"X-Internal-ML-Key": strong_key})
+    assert allowed.status_code == 200

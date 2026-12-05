@@ -5,6 +5,7 @@ Decision Tree baseline comparison metrics, and Haversine DBSCAN hotspot clusteri
 Protected by X-Internal-ML-Key shared secret.
 """
 
+import hmac
 import json
 import os
 import sys
@@ -33,7 +34,36 @@ from schema import (
 
 BASE_DIR = Path(__file__).resolve().parent
 ARTIFACTS_DIR = BASE_DIR / "artifacts"
-INTERNAL_ML_API_KEY = os.environ.get("INTERNAL_ML_API_KEY", "civicpriority-internal-ml-key-2026")
+_DEV_DEFAULT_ML_KEY = "civicpriority-internal-ml-key-2026"
+_INSECURE_PLACEHOLDER_KEYS = {
+    "",
+    _DEV_DEFAULT_ML_KEY,
+    "civicpriority-internal-ml-key-dev",
+    "change-this-internal-ml-key",
+    "test-ml-key",
+}
+INTERNAL_ML_API_KEY = os.environ.get("INTERNAL_ML_API_KEY", _DEV_DEFAULT_ML_KEY)
+
+
+def is_production_mode() -> bool:
+    return (
+        os.environ.get("RENDER", "").strip().lower() in ("1", "true", "yes")
+        or os.environ.get("ENVIRONMENT", "").strip().lower() == "production"
+        or os.environ.get("APP_ENV", "").strip().lower() == "production"
+        or os.environ.get("NODE_ENV", "").strip().lower() == "production"
+        or os.environ.get("ML_REQUIRE_SECURE_KEY", "").strip().lower() in ("1", "true", "yes")
+    )
+
+
+def resolve_expected_internal_key() -> str:
+    configured = os.environ.get("INTERNAL_ML_API_KEY", "").strip()
+    if is_production_mode():
+        if not configured or configured in _INSECURE_PLACEHOLDER_KEYS or len(configured) < 16:
+            raise RuntimeError(
+                "A secure INTERNAL_ML_API_KEY (at least 16 characters, non-default) is required in production."
+            )
+        return configured
+    return configured or _DEV_DEFAULT_ML_KEY
 
 app = FastAPI(
     title="CivicPriority AI ML Service",
@@ -70,12 +100,16 @@ def load_artifacts() -> None:
 
 @app.on_event("startup")
 def on_startup() -> None:
+    resolve_expected_internal_key()
     load_artifacts()
 
 
 def verify_internal_key(x_internal_ml_key: Optional[str] = Header(default=None)) -> None:
-    expected = os.environ.get("INTERNAL_ML_API_KEY", INTERNAL_ML_API_KEY)
-    if x_internal_ml_key != expected:
+    try:
+        expected = resolve_expected_internal_key()
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    if not x_internal_ml_key or not hmac.compare_digest(x_internal_ml_key, expected):
         raise HTTPException(status_code=403, detail="Forbidden: invalid internal ML key.")
 
 
