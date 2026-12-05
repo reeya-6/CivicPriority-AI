@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CivicPriority AI — Workspace</title>
+  <title>CivicPriority AI — Municipal Maintenance Workspace</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%2312263F'/><text x='50%25' y='55%25' dominant-baseline='middle' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='800' font-size='15'>CP</text></svg>" />
   <link rel="stylesheet" href="/vendor/leaflet/leaflet.css" />
   <link rel="stylesheet" href="/css/styles.css" />
   <script src="/vendor/leaflet/leaflet.js"></script>
@@ -12,32 +13,31 @@
 </head>
 <body>
   <div class="app-shell" id="appRoot">
-    <!-- Clean Top Bar with 4 Officer Summary Cards & Always-Visible Home / Back / Logout -->
     <header class="topbar">
-      <div style="display:flex;align-items:center;gap:10px;">
-        <button class="btn btn-sm" id="btnToggleNav" title="Toggle Sidebar Menu">☰ Menu</button>
+      <div style="display:flex;align-items:center;gap:12px;">
+        <button class="btn btn-sm" id="btnToggleNav" title="Toggle Navigation Menu" aria-label="Toggle navigation menu">☰ Menu</button>
         <div class="brand-lockup">
           <div class="brand-mark">CP</div>
           <div>
-            <strong style="font-size:15px;">CivicPriority AI</strong>
-            <div style="font-size:11px;color:var(--text-muted);" id="topbarRoleSubtitle">Loading...</div>
+            <strong style="font-size:15px;letter-spacing:-0.01em;">CivicPriority AI</strong>
+            <div style="font-size:11.5px;color:var(--text-secondary);" id="topbarRoleSubtitle">Loading workspace...</div>
           </div>
         </div>
       </div>
 
-      <!-- Exactly 4 Officer Summary Cards (hidden for non-officers) -->
+      <!-- Compact Global Status Counters (Officer Overview also renders prominent 4 summary cards) -->
       <div class="kpi-strip hidden" id="topKpiStrip">
-        <div class="kpi-pill"><span class="kpi-val" id="kpiActive">--</span><span class="kpi-lbl">Active Complaints</span></div>
-        <div class="kpi-pill"><span class="kpi-val" style="color:var(--prio-critical);" id="kpiCritical">--</span><span class="kpi-lbl">Urgent Problems</span></div>
-        <div class="kpi-pill"><span class="kpi-val" style="color:var(--prio-proactive);" id="kpiOverdue">--</span><span class="kpi-lbl">Inspections Needed</span></div>
-        <div class="kpi-pill"><span class="kpi-val" style="color:var(--accent-teal);" id="kpiCrews">--</span><span class="kpi-lbl">Available Workers</span></div>
+        <div class="kpi-pill"><span class="kpi-val tabular-nums" id="kpiActive">--</span><span class="kpi-lbl">Active</span></div>
+        <div class="kpi-pill"><span class="kpi-val tabular-nums" style="color:var(--priority-urgent);" id="kpiCritical">--</span><span class="kpi-lbl">Urgent</span></div>
+        <div class="kpi-pill"><span class="kpi-val tabular-nums" style="color:var(--accent-hover);" id="kpiOverdue">--</span><span class="kpi-lbl">Inspections Due</span></div>
+        <div class="kpi-pill"><span class="kpi-val tabular-nums" style="color:var(--priority-low);" id="kpiCrews">--</span><span class="kpi-lbl">Crews Ready</span></div>
       </div>
 
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
         <span class="badge badge-info" id="mapStatusBadge">Demo Ward View</span>
         <span class="badge badge-info" id="mlStatusBadge">AI: Checking...</span>
         <button class="btn btn-sm" id="btnLangToggle" title="Switch English / Kannada">EN / ಕನ್ನಡ</button>
-        <button class="btn btn-sm" id="btnTheme">Theme</button>
+        <button class="btn btn-sm" id="btnTheme" title="Toggle light/dark mode">Theme</button>
         <button class="btn btn-sm" id="btnBackRole">Back</button>
         <a class="btn btn-sm" href="/index.html" id="btnHomeBack">Home</a>
         <button class="btn btn-sm btn-danger" id="btnLogout">Logout</button>
@@ -47,8 +47,12 @@
     <main id="workspaceMount" style="flex:1;display:flex;flex-direction:column;"></main>
   </div>
 
+  <!-- Slide-in Case Detail Drawer -->
+  <div class="case-drawer-backdrop hidden" id="caseDrawerBackdrop"></div>
+  <aside class="case-drawer hidden" id="caseDrawer" role="dialog" aria-modal="true" aria-label="Case Details" tabindex="-1"></aside>
+
   <!-- Modal Host -->
-  <div class="modal-backdrop hidden" id="modalBackdrop">
+  <div class="modal-backdrop hidden" id="modalBackdrop" role="dialog" aria-modal="true">
     <div class="modal-card" id="modalCard"></div>
   </div>
 

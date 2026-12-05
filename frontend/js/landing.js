@@ -10,7 +10,48 @@ if (themeBtn) {
   });
 }
 
-const modal = document.getElementById('authModal');
+// Lightweight pointer tilt on the 3D isometric city card (capped at +/-5deg, static fallback)
+const prefersReducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const isFinePointer = window.matchMedia && window.matchMedia('(pointer: fine)').matches;
+
+const cityCard = document.getElementById('heroCityCard');
+const cityScene = document.getElementById('cityScene');
+if (cityCard && cityScene && !prefersReducedMotion && isFinePointer) {
+  cityCard.addEventListener('mousemove', (e) => {
+    const rect = cityCard.getBoundingClientRect();
+    const nx = (e.clientX - rect.left) / rect.width - 0.5;
+    const ny = (e.clientY - rect.top) / rect.height - 0.5;
+    const rx = (-ny * 9).toFixed(2); // capped around +/-4.5 deg
+    const ry = (nx * 9).toFixed(2);
+    cityScene.style.setProperty('--rx', `${rx}deg`);
+    cityScene.style.setProperty('--ry', `${ry}deg`);
+  });
+  cityCard.addEventListener('mouseleave', () => {
+    cityScene.style.setProperty('--rx', '0deg');
+    cityScene.style.setProperty('--ry', '0deg');
+  });
+}
+
+// Optional subtle custom cursor ring strictly on landing page (hidden inside modals/forms/touch)
+const cursorEl = document.getElementById('customCursor');
+const authModal = document.getElementById('authModal');
+if (cursorEl && !prefersReducedMotion && isFinePointer) {
+  window.addEventListener('mousemove', (e) => {
+    const modalOpen = authModal && !authModal.classList.contains('hidden');
+    const inInput = e.target && e.target.closest('input, textarea, select');
+    if (modalOpen || inInput) {
+      cursorEl.classList.remove('active');
+      return;
+    }
+    cursorEl.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0) translate(-50%, -50%)`;
+    cursorEl.classList.add('active');
+    const overInteractive = Boolean(e.target && e.target.closest('a, button, .interactive-card'));
+    cursorEl.classList.toggle('hovering', overInteractive);
+  });
+  document.addEventListener('mouseleave', () => cursorEl.classList.remove('active'));
+}
+
+const modal = authModal;
 const tabLogin = document.getElementById('tabLogin');
 const tabRegister = document.getElementById('tabRegister');
 const regNameWrap = document.getElementById('regNameWrap');
@@ -42,6 +83,15 @@ document.getElementById('btnOpenAuth')?.addEventListener('click', () => {
   modal.classList.remove('hidden');
 });
 document.getElementById('btnCloseAuth')?.addEventListener('click', () => modal.classList.add('hidden'));
+modal?.addEventListener('click', (e) => {
+  if (e.target === modal) modal.classList.add('hidden');
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && modal && !modal.classList.contains('hidden')) {
+    modal.classList.add('hidden');
+  }
+});
+
 tabLogin?.addEventListener('click', () => setAuthMode('login'));
 tabRegister?.addEventListener('click', () => setAuthMode('register'));
 

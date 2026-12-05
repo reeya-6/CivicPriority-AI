@@ -1,4 +1,4 @@
-import { apiFetch, setCsrfToken, escapeHtml } from './api.js';
+import { apiFetch, setCsrfToken, escapeHtml, closeCaseDrawer, closeModal } from './api.js';
 import { mountCitizenPortal } from './citizenPortal.js';
 import { mountWorkerPortal } from './workerPortal.js';
 import { mountOfficerCommandCenter } from './officerCommandCenter.js';
@@ -8,8 +8,19 @@ import { clearAllOfflineDrafts } from './offlineStore.js';
 export function updateMapStatusBadge(statusInfo) {
   const badge = document.getElementById('mapStatusBadge');
   if (!badge || !statusInfo) return;
-  badge.className = 'badge badge-info';
-  badge.textContent = 'Demo Ward View (No-Key)';
+  if (statusInfo.provider === 'google_maps') {
+    badge.className = 'badge badge-low';
+    badge.textContent = 'Google Maps Active';
+    badge.title = statusInfo.message || '';
+  } else if (statusInfo.status === 'missing_key_fallback' || statusInfo.status === 'fallback_after_error') {
+    badge.className = 'badge badge-warn';
+    badge.textContent = statusInfo.status === 'missing_key_fallback' ? 'Demo Ward View (Key Needed)' : 'Demo Ward View (Fallback)';
+    badge.title = statusInfo.message || '';
+  } else {
+    badge.className = 'badge badge-info';
+    badge.textContent = 'Demo Ward View (No-Key)';
+    badge.title = statusInfo.message || '';
+  }
 }
 
 function bindGlobalNavigationControls() {
@@ -41,6 +52,32 @@ function bindGlobalNavigationControls() {
       }
     };
   }
+
+  const drawerBackdrop = document.getElementById('caseDrawerBackdrop');
+  if (drawerBackdrop) {
+    drawerBackdrop.onclick = () => closeCaseDrawer();
+  }
+
+  const modalBackdrop = document.getElementById('modalBackdrop');
+  if (modalBackdrop) {
+    modalBackdrop.onclick = (e) => {
+      if (e.target === modalBackdrop) closeModal();
+    };
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      const modalEl = document.getElementById('modalBackdrop');
+      if (modalEl && !modalEl.classList.contains('hidden')) {
+        closeModal();
+        return;
+      }
+      const drawerEl = document.getElementById('caseDrawer');
+      if (drawerEl && drawerEl.classList.contains('open')) {
+        closeCaseDrawer();
+      }
+    }
+  });
 }
 
 async function refreshGlobalKpis() {
@@ -106,7 +143,6 @@ async function bootstrap() {
   await checkMlBadge();
 
   if (user.role === 'ward_officer') {
-    document.getElementById('topKpiStrip').classList.remove('hidden');
     await refreshGlobalKpis();
     await mountOfficerCommandCenter(mountEl, user, ward, refreshGlobalKpis);
   } else if (user.role === 'field_worker') {

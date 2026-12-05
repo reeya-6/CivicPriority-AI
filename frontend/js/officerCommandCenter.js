@@ -6,13 +6,18 @@ import {
   formatDate,
   openModal,
   closeModal,
+  openCaseDrawer,
+  closeCaseDrawer,
+  animateCounter,
 } from './api.js';
-import { attachWardVisualization, renderGoogleMapsButtons } from './mapProvider.js';
+import { createWardMap, renderGoogleMapsButtons } from './mapProvider.js';
 import { updateMapStatusBadge } from './app.js';
 
 let activeSection = 'dashboard';
 let selectedIncidentId = null;
+let overviewViewMode = 'list'; // 'list' | 'map'
 let mainMap = null;
+let overviewMap = null;
 let shapChartInstance = null;
 let cachedData = {
   ward: null,
@@ -20,21 +25,87 @@ let cachedData = {
   mapData: null,
   silent: null,
   crews: null,
+  kpi: null,
 };
 
 const NAV_ITEMS = [
-  { id: 'dashboard', label: 'Dashboard' },
-  { id: 'complaints', label: 'Complaints' },
-  { id: 'map', label: 'Incident Map' },
-  { id: 'preventive', label: 'Preventive Inspections' },
-  { id: 'workers', label: 'Workers' },
-  { id: 'reports', label: 'Reports & AI Performance' },
+  { id: 'dashboard', label: 'Overview', icon: 'LayoutDashboard' },
+  { id: 'complaints', label: 'Complaints', icon: 'Inbox' },
+  { id: 'map', label: 'Incident Map', icon: 'MapPin' },
+  { id: 'preventive', label: 'Preventive Inspections', icon: 'ShieldAlert' },
+  { id: 'assets', label: 'Asset Registry', icon: 'Building2' },
+  { id: 'workers', label: 'Workers', icon: 'HardHat' },
+  { id: 'reports', label: 'AI & Reports', icon: 'BarChart3' },
+];
+
+const SECONDARY_ITEMS = [
+  { id: 'budget', label: 'Budget Planning', icon: 'Wallet' },
+  { id: 'audit', label: 'Audit History', icon: 'History' },
+  { id: 'whatif', label: 'What-If Simulator', icon: 'SlidersHorizontal' },
+  { id: 'reminders', label: 'Reminders', icon: 'Bell' },
 ];
 
 function parseJsonSafe(v, fb) {
   if (!v) return fb;
   if (typeof v === 'object') return v;
-  try { return JSON.parse(v); } catch (_e) { return fb; }
+  try {
+    return JSON.parse(v);
+  } catch (_e) {
+    return fb;
+  }
+}
+
+function renderLucideIcons() {
+  if (window.lucide && typeof window.lucide.createIcons === 'function') {
+    window.lucide.createIcons();
+  }
+}
+
+function priorityBorderClass(priority) {
+  switch (priority) {
+    case 'Critical':
+      return 'prio-critical';
+    case 'High':
+      return 'prio-high';
+    case 'Medium':
+      return 'prio-medium';
+    case 'Low':
+      return 'prio-low';
+    default:
+      return 'prio-manual';
+  }
+}
+
+function humanStatusLabel(status) {
+  const map = {
+    submitted: 'Reported',
+    triaged: 'Triaged',
+    assigned: 'Crew Assigned',
+    in_progress: 'In Progress',
+    repair_submitted: 'Awaiting Verification',
+    verified_resolved: 'Verified & Closed',
+    reopened: 'Reopened',
+    deferred: 'Deferred',
+    manual_review: 'Manual Review',
+  };
+  return map[status] || String(status || 'Open').replace(/_/g, ' ');
+}
+
+function computeBlockedOrDeferredCount(queue) {
+  if (!queue) return 0;
+  const active = [
+    ...(queue.emergencyReview || []),
+    ...(queue.incidentRepair || []),
+    ...(queue.manualReview || []),
+  ];
+  return active.filter(
+    (i) =>
+      Number(i.deferral_count) > 0 ||
+      i.status === 'reopened' ||
+      i.status === 'deferred' ||
+      i.workflow_queue === 'manual_review' ||
+      i.evidence_status === 'conflicting'
+  ).length;
 }
 
 /**
@@ -89,38 +160,94 @@ function buildPlainEnglishReasons(inc, safetyRules, shapObj, reliability) {
   return reasons;
 }
 
-export async function mountOfficerCommandCenter(mountEl, user, ward, refreshGlobalKpis) {
+function buildWorkflowTimelineHtml(inc) {
+  const status = inc.status || 'submitted';
+  const order = ['submitted', 'triaged', 'assigned', 'in_progress', 'repair_submitted', 'verified_resolved'];
+  const currentIdx = Math.max(0, order.indexOf(status === 'reopened' ? 'assigned' : status));
+  const stages = [
+    { key: 'submitted', title: 'Complaint Logged', detail: inc.reported_at ? formatDate(inc.reported_at) : 'Recorded in ward register' },
+    {
+      key: 'triaged',
+      title: 'Priority & Safety Check',
+      detail: `${inc.final_priority || 'Medium'} (${inc.is_fallback_mode ? 'Rule-Based Fallback' : 'Random Forest + Safety Rules'})`,
+    },
+    { key: 'assigned', title: 'Crew Assigned', detail: status === 'submitted' || status === 'triaged' ? 'Pending crew dispatch' : 'Field crew notified' },
+    { key: 'repair_submitted', title: 'Field Repair Submitted', detail: ['repair_submitted', 'verified_resolved'].includes(status) ? 'Before/after repair recorded' : 'Awaiting field work' },
+    { key: 'verified_resolved', title: 'Officer Verification', detail: status === 'verified_resolved' ? `Verified & closed ${inc.resolved_at ? `on ${formatDate(inc.resolved_at)}` : ''}` : 'Independent review before closing' },
+  ];
+
+  return `
+    <div class="v-timeline">
+      ${stages
+        .map((st, idx) => {
+          const stOrder = order.indexOf(st.key);
+          const isDone = status === 'verified_resolved' ? true : stOrder < currentIdx;
+          const isCurr = !isDone && (stOrder === currentIdx || (status === 'in_progress' && st.key === 'assigned'));
+          return `
+            <div class="v-timeline-item ${isDone ? 'done' : isCurr ? 'current' : ''}">
+              <div class="v-timeline-dot"></div>
+              <div style="font-size:13px;font-weight:600;color:var(--text-primary);">${escapeHtml(st.title)}</div>
+              <div style="font-size:12px;color:var(--text-secondary);">${escapeHtml(st.detail)}</div>
+            </div>`;
+        })
+        .join('')}
+    </div>
+  `;
+}
+
+export async function mountOfficerCommandCenter(mountEl, _user, ward, refreshGlobalKpis) {
   cachedData.ward = ward;
 
   mountEl.innerHTML = `
-    <div class="command-layout" id="commandLayout">
-      <nav class="left-nav" id="leftNav">
+    <div class="command-layout no-right-drawer" id="commandLayout">
+      <nav class="left-nav" id="leftNav" aria-label="Officer navigation">
+        <div class="nav-section-title">Command Workspace</div>
         ${NAV_ITEMS.map(
           (n) => `
-          <button class="nav-item ${n.id === activeSection ? 'active' : ''}" data-nav="${n.id}">
-            <span class="nav-dot">●</span>
+          <button class="nav-item ${n.id === activeSection ? 'active' : ''}" data-nav="${n.id}" data-tooltip="${escapeHtml(n.label)}">
+            <i data-lucide="${n.icon}" style="width:17px;height:17px;flex-shrink:0;"></i>
             <span class="nav-label">${escapeHtml(n.label)}</span>
           </button>`
         ).join('')}
-        <a class="nav-item" href="/index.html" style="margin-top:auto;">
-          <span class="nav-dot">←</span>
-          <span class="nav-label">Home</span>
-        </a>
+
+        <div class="nav-divider"></div>
+
+        <details id="navSecondaryGroup">
+          <summary class="nav-item" style="list-style:none;" data-tooltip="More Tools">
+            <i data-lucide="FolderKanban" style="width:17px;height:17px;flex-shrink:0;"></i>
+            <span class="nav-label">Planning & Audit Tools</span>
+          </summary>
+          <div style="display:flex;flex-direction:column;gap:3px;padding-left:6px;margin-top:4px;">
+            ${SECONDARY_ITEMS.map(
+              (n) => `
+              <button class="nav-item ${n.id === activeSection ? 'active' : ''}" data-nav="${n.id}" data-tooltip="${escapeHtml(n.label)}">
+                <i data-lucide="${n.icon}" style="width:16px;height:16px;flex-shrink:0;"></i>
+                <span class="nav-label">${escapeHtml(n.label)}</span>
+              </button>`
+            ).join('')}
+          </div>
+        </details>
+
+        <div style="margin-top:auto;display:flex;flex-direction:column;gap:4px;">
+          <div class="nav-divider"></div>
+          <a class="nav-item" href="/index.html" data-tooltip="Back to Landing Page">
+            <i data-lucide="Home" style="width:17px;height:17px;flex-shrink:0;"></i>
+            <span class="nav-label">Home</span>
+          </a>
+        </div>
       </nav>
 
       <section class="center-stage" id="officerCenterStage">
-        Loading Municipal Officer Dashboard...
-      </section>
-
-      <aside class="right-drawer" id="officerRightDrawer">
-        <div class="card" id="inspectorPanel" style="background:var(--bg-panel);">
-          <div style="color:var(--text-muted);font-size:13px;">
-            Select any complaint or map marker to view its plain-English priority explanation, location links, and worker assignment button.
-          </div>
+        <div class="card">
+          <div class="skeleton-line" style="width:36%;margin-bottom:12px;"></div>
+          <div class="skeleton-line" style="width:88%;margin-bottom:8px;"></div>
+          <div class="skeleton-line" style="width:72%;"></div>
         </div>
-      </aside>
+      </section>
     </div>
   `;
+
+  renderLucideIcons();
 
   mountEl.querySelectorAll('[data-nav]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -138,35 +265,49 @@ export async function mountOfficerCommandCenter(mountEl, user, ward, refreshGlob
 }
 
 async function refreshAllData(refreshGlobalKpis) {
-  const [queue, mapData, silent, crews] = await Promise.all([
+  const [queue, mapData, silent, crews, kpi] = await Promise.all([
     apiFetch('/api/priority/queue'),
     apiFetch('/api/spatial/map-layers'),
     apiFetch('/api/proactive/silent-zones'),
     apiFetch('/api/crews'),
+    apiFetch('/api/dashboard/summary'),
   ]);
   cachedData.queue = queue;
   cachedData.mapData = mapData;
   cachedData.silent = silent;
   cachedData.crews = crews;
+  cachedData.kpi = kpi;
   if (refreshGlobalKpis) await refreshGlobalKpis();
 
   if (!selectedIncidentId) {
     const first = (queue.emergencyReview && queue.emergencyReview[0]) || (queue.incidentRepair && queue.incidentRepair[0]);
-    if (first) await inspectIncident(first.id);
+    if (first) selectedIncidentId = first.id;
   }
 }
 
-export async function inspectIncident(incidentId) {
+export async function inspectIncident(incidentId, { openDrawer = false, triggerEl = null } = {}) {
   selectedIncidentId = incidentId;
+
+  // Highlight selected queue card if visible
+  document.querySelectorAll('.queue-card[data-dash-inc]').forEach((el) => {
+    el.classList.toggle('selected', Number(el.getAttribute('data-dash-inc')) === Number(incidentId));
+  });
+
   const panel = document.getElementById('inspectorPanel');
-  if (!panel) return;
-  panel.innerHTML = '<div style="color:var(--text-muted);">Loading details...</div>';
+  if (panel) {
+    panel.innerHTML = `
+      <div class="skeleton-line" style="width:45%;margin-bottom:10px;"></div>
+      <div class="skeleton-line" style="width:90%;margin-bottom:8px;"></div>
+      <div class="skeleton-line" style="width:75%;"></div>
+    `;
+  }
 
   const data = await apiFetch(`/api/incidents/${incidentId}`);
   const inc = data.incident;
   const safetyRules = parseJsonSafe(inc.safety_rules_triggered_json, []);
   const shapObj = parseJsonSafe(inc.shap_values_json, null);
   const trace = parseJsonSafe(inc.decision_trace_json, []);
+  const obs = parseJsonSafe(inc.observations_json, {});
   const reasons = buildPlainEnglishReasons(inc, safetyRules, shapObj, data.reliability);
 
   const displayPriority =
@@ -174,85 +315,185 @@ export async function inspectIncident(incidentId) {
       ? 'Insufficient Information'
       : inc.final_priority || 'Medium';
 
-  panel.innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:start;gap:8px;margin-bottom:8px;">
-      <div>
-        <div style="font-family:var(--font-mono);font-size:12px;color:var(--accent-cyan);">${escapeHtml(inc.incident_code)}</div>
-        <h3 style="margin:2px 0 4px;font-size:16px;">${escapeHtml(inc.title)}</h3>
+  const freshPanel = document.getElementById('inspectorPanel');
+  if (freshPanel && freshPanel.isConnected) {
+    freshPanel.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:start;gap:10px;margin-bottom:10px;">
+        <div>
+          <div style="font-family:var(--font-mono);font-size:12px;color:var(--accent-hover);font-weight:600;">${escapeHtml(inc.incident_code)}</div>
+          <h3 style="margin:3px 0 4px;font-size:16.5px;line-height:1.3;">${escapeHtml(inc.title)}</h3>
+          <div style="font-size:12px;color:var(--text-secondary);">
+            ${escapeHtml(inc.landmark || inc.nearby_address || 'Ward 42 Demo')} • Status: <strong>${escapeHtml(humanStatusLabel(inc.status))}</strong>
+          </div>
+        </div>
+        ${priorityBadge(displayPriority, inc.status)}
       </div>
-      ${priorityBadge(displayPriority)}
-    </div>
 
-    <div style="font-size:12.5px;color:var(--text-secondary);margin-bottom:10px;">
-      <strong>Location:</strong> ${escapeHtml(inc.landmark || inc.nearby_address || 'Ward 42 Demo')}<br/>
-      <strong>Verification Status:</strong> ${escapeHtml(inc.evidence_status)} (${escapeHtml(inc.location_status)})<br/>
-      <strong>Decision Method:</strong> ${inc.is_fallback_mode ? 'Documented Priority Rules (Fallback)' : 'Random Forest + Safety Rules'}
-    </div>
-
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
-      ${renderGoogleMapsButtons(inc.latitude, inc.longitude, inc.location_status === 'approximate_location')}
-    </div>
-
-    <div class="card" style="background:var(--bg-navy);padding:12px;margin-bottom:10px;">
-      <strong style="font-size:13px;color:var(--accent-cyan);">Why is this ${escapeHtml(displayPriority)} priority?</strong>
-      <ul style="margin:6px 0 8px 18px;padding:0;font-size:12.5px;color:var(--text-secondary);">
-        ${reasons.map((r) => `<li style="margin-bottom:4px;">${escapeHtml(r)}</li>`).join('')}
-      </ul>
-      <div style="font-size:12.5px;">
-        <strong>Recommended Action:</strong> ${escapeHtml(inc.recommended_action || 'Inspect and repair.')}
+      <div class="card" style="background:var(--surface-secondary);padding:14px;margin-bottom:12px;border-left:4px solid ${priorityColorHex(displayPriority, inc.status)};">
+        <div style="font-size:13px;font-weight:700;color:var(--primary);margin-bottom:6px;">Why this rank?</div>
+        <ul style="margin:0 0 10px 18px;padding:0;font-size:13px;color:var(--text-primary);">
+          ${reasons.map((r) => `<li style="margin-bottom:5px;">${escapeHtml(r)}</li>`).join('')}
+        </ul>
+        <div style="font-size:12.5px;padding-top:8px;border-top:1px solid var(--border);color:var(--text-primary);">
+          <strong>Recommended Next Action:</strong> ${escapeHtml(inc.recommended_action || 'Inspect and repair.')}
+        </div>
       </div>
-    </div>
 
-    ${
-      data.evidence && data.evidence.length > 0
-        ? `<div style="margin-bottom:10px;">
-            <strong style="font-size:12px;">Uploaded Photos (${data.evidence.length})</strong>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;">
-              ${data.evidence.map((ev) => `<img src="${escapeHtml(ev.public_safe_path)}" alt="Photo" style="width:72px;height:54px;object-fit:cover;border-radius:4px;border:1px solid var(--border-subtle);" />`).join('')}
-            </div>
-          </div>`
-        : ''
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+        <button class="btn btn-primary" style="flex:1;" id="btnAssignThisIncident">Assign Worker</button>
+        <button class="btn" id="btnOpenCaseDrawer">Open Case Details</button>
+      </div>
+
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
+        ${renderGoogleMapsButtons(inc.latitude, inc.longitude, inc.location_status === 'approximate_location')}
+      </div>
+
+      <details style="font-size:12.5px;border-top:1px solid var(--border);padding-top:10px;">
+        <summary style="cursor:pointer;color:var(--accent-hover);font-weight:600;">Technical AI Explanation (SHAP & Decision Trace)</summary>
+        <div style="margin-top:10px;display:flex;flex-direction:column;gap:10px;">
+          <div style="font-size:12px;color:var(--text-secondary);">
+            Method: <strong>${inc.is_fallback_mode ? 'Rule-Based Fallback' : 'Random Forest + Safety Rules'}</strong> |
+            Linked Citizen Reports: ${inc.report_count} | Days Open: ${inc.days_unresolved ?? 0}
+          </div>
+          ${
+            shapObj && shapObj.contributions
+              ? '<canvas id="shapInspectorCanvas" height="150"></canvas>'
+              : '<div style="font-size:12px;color:var(--text-muted);">SHAP explanation available when ML service is active.</div>'
+          }
+          <button class="btn btn-sm" id="btnOverrideThisIncident">Override Priority (Requires Reason)</button>
+          <ol style="margin:2px 0 0 16px;padding:0;font-size:11.5px;color:var(--text-secondary);">
+            ${trace.map((t) => `<li style="margin-bottom:3px;"><strong>${escapeHtml(t.name)}:</strong> ${escapeHtml(t.summary)}</li>`).join('')}
+          </ol>
+        </div>
+      </details>
+    `;
+
+    if (shapObj && shapObj.contributions) {
+      const top = shapObj.contributions.slice(0, 5);
+      const canvas = freshPanel.querySelector('#shapInspectorCanvas');
+      if (canvas) {
+        const ctx = canvas.getContext('2d');
+        if (shapChartInstance) shapChartInstance.destroy();
+        shapChartInstance = new Chart(ctx, {
+          type: 'bar',
+          data: {
+            labels: top.map((c) => `${c.label}`),
+            datasets: [
+              {
+                label: 'SHAP Impact',
+                data: top.map((c) => c.shap_contribution),
+                backgroundColor: top.map((c) => (c.shap_contribution >= 0 ? '#DC2626' : '#0E9AA7')),
+              },
+            ],
+          },
+          options: { indexAxis: 'y', plugins: { legend: { display: false } } },
+        });
+      }
     }
 
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-      <button class="btn btn-primary" style="flex:1;" id="btnAssignThisIncident">Assign Worker</button>
-    </div>
-
-    <details style="font-size:12px;">
-      <summary style="cursor:pointer;color:var(--text-muted);">Advanced & Technical AI Details</summary>
-      <div style="margin-top:8px;display:flex;flex-direction:column;gap:8px;">
-        <div style="font-size:11.5px;color:var(--text-secondary);">
-          Citizen Reports Linked: ${inc.report_count} (complaint count alone does not override safety risk) | Days Unresolved: ${inc.days_unresolved ?? 0}
-        </div>
-        ${
-          shapObj && shapObj.contributions
-            ? '<canvas id="shapInspectorCanvas" height="150"></canvas>'
-            : '<div style="font-size:11.5px;color:var(--text-muted);">SHAP explanation available when ML service is active.</div>'
-        }
-        <button class="btn btn-sm" id="btnOverrideThisIncident">Override Priority (Requires Reason)</button>
-        <ol style="margin:4px 0 0 16px;padding:0;font-size:11px;color:var(--text-muted);">
-          ${trace.map((t) => `<li><strong>${escapeHtml(t.name)}:</strong> ${escapeHtml(t.summary)}</li>`).join('')}
-        </ol>
-      </div>
-    </details>
-  `;
-
-  if (shapObj && shapObj.contributions) {
-    const top = shapObj.contributions.slice(0, 5);
-    const ctx = document.getElementById('shapInspectorCanvas').getContext('2d');
-    if (shapChartInstance) shapChartInstance.destroy();
-    shapChartInstance = new Chart(ctx, {
-      type: 'bar',
-      data: {
-        labels: top.map((c) => `${c.label}`),
-        datasets: [{ label: 'SHAP Impact', data: top.map((c) => c.shap_contribution), backgroundColor: top.map((c) => (c.shap_contribution >= 0 ? '#ef4444' : '#14b8a6')) }],
-      },
-      options: { indexAxis: 'y', plugins: { legend: { display: false } } },
-    });
+    const assignBtn = freshPanel.querySelector('#btnAssignThisIncident');
+    const overrideBtn = freshPanel.querySelector('#btnOverrideThisIncident');
+    const drawerBtn = freshPanel.querySelector('#btnOpenCaseDrawer');
+    if (assignBtn) assignBtn.onclick = () => openAssignModal(inc);
+    if (overrideBtn) overrideBtn.onclick = () => openOverrideModal(inc);
+    if (drawerBtn) drawerBtn.onclick = (e) => renderAndOpenCaseDrawer(data, reasons, displayPriority, obs, trace, e.currentTarget);
   }
 
-  document.getElementById('btnAssignThisIncident').onclick = () => openAssignModal(inc);
-  document.getElementById('btnOverrideThisIncident').onclick = () => openOverrideModal(inc);
+  if (openDrawer) {
+    renderAndOpenCaseDrawer(data, reasons, displayPriority, obs, trace, triggerEl);
+  }
+}
+
+function renderAndOpenCaseDrawer(data, reasons, displayPriority, obs, trace, triggerEl) {
+  const inc = data.incident;
+  const obsEntries = Object.entries(obs || {}).filter(([, val]) => val !== null && val !== undefined && String(val).trim() !== '');
+
+  openCaseDrawer(
+    `
+    <div class="case-drawer-head">
+      <div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+          <span style="font-family:var(--font-mono);font-size:12px;font-weight:700;color:var(--accent-hover);">${escapeHtml(inc.incident_code)}</span>
+          ${priorityBadge(displayPriority, inc.status)}
+          <span class="badge badge-resolved">${escapeHtml(humanStatusLabel(inc.status))}</span>
+        </div>
+        <h2 id="caseDrawerTitle" style="margin:0;font-size:18px;line-height:1.3;">${escapeHtml(inc.title)}</h2>
+        <div style="font-size:12.5px;color:var(--text-secondary);margin-top:3px;">
+          ${escapeHtml(inc.landmark || inc.nearby_address || 'Ward 42 Demo')} • ${escapeHtml(inc.category)}
+        </div>
+      </div>
+      <button class="btn btn-sm" data-close-drawer id="btnCloseCaseDrawer" aria-label="Close Case Details">✕ Close</button>
+    </div>
+
+    <div class="case-drawer-body">
+      <div class="card">
+        <div style="font-size:13px;font-weight:700;margin-bottom:10px;color:var(--primary);">Progress Timeline</div>
+        ${buildWorkflowTimelineHtml(inc)}
+      </div>
+
+      <div class="card" style="border-left:4px solid ${priorityColorHex(displayPriority, inc.status)};">
+        <div style="font-size:13px;font-weight:700;margin-bottom:6px;">Why This Priority?</div>
+        <ul style="margin:0 0 10px 18px;padding:0;font-size:13px;color:var(--text-primary);">
+          ${reasons.map((r) => `<li style="margin-bottom:4px;">${escapeHtml(r)}</li>`).join('')}
+        </ul>
+        <div style="font-size:12.5px;"><strong>Recommended Action:</strong> ${escapeHtml(inc.recommended_action || 'Inspect and repair.')}</div>
+      </div>
+
+      <div class="card">
+        <div style="font-size:13px;font-weight:700;margin-bottom:6px;">Problem & Location Details</div>
+        <div style="font-size:13px;color:var(--text-secondary);margin-bottom:8px;">
+          ${escapeHtml(inc.description || 'No description provided.')}
+        </div>
+        <div style="font-size:12.5px;color:var(--text-secondary);margin-bottom:10px;">
+          <strong>Location Verification:</strong> ${escapeHtml(inc.evidence_status)} (${escapeHtml(inc.location_status)})<br/>
+          <strong>Road / Address:</strong> ${escapeHtml(inc.road_name || inc.nearby_address || inc.landmark || 'Not specified')}<br/>
+          <strong>Linked Reports:</strong> ${inc.report_count} • <strong>Days Open:</strong> ${inc.days_unresolved ?? 0}
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          ${renderGoogleMapsButtons(inc.latitude, inc.longitude, inc.location_status === 'approximate_location')}
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="font-size:13px;font-weight:700;margin-bottom:6px;">Photographic Evidence (${data.evidence ? data.evidence.length : 0})</div>
+        ${
+          data.evidence && data.evidence.length > 0
+            ? `<div style="display:flex;gap:8px;flex-wrap:wrap;">
+                ${data.evidence.map((ev) => `<img src="${escapeHtml(ev.public_safe_path)}" alt="Uploaded evidence photo" style="width:110px;height:82px;object-fit:cover;border-radius:8px;border:1px solid var(--border);" />`).join('')}
+              </div>`
+            : `<div style="font-size:12.5px;color:var(--text-muted);">No photographs uploaded yet.</div>`
+        }
+      </div>
+
+      <div class="card">
+        <div style="font-size:13px;font-weight:700;margin-bottom:6px;">Inspection Observations</div>
+        ${
+          obsEntries.length
+            ? `<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;font-size:12.5px;">
+                ${obsEntries.map(([k, v]) => `<div><span style="color:var(--text-muted);">${escapeHtml(k.replace(/_/g, ' '))}:</span> <strong>${escapeHtml(String(v))}</strong></div>`).join('')}
+              </div>`
+            : `<div style="font-size:12.5px;color:var(--text-muted);">No structured field observations logged yet.</div>`
+        }
+      </div>
+
+      <div class="card">
+        <div style="font-size:13px;font-weight:700;margin-bottom:8px;">Worker Assignment & Decision History</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+          <button class="btn btn-primary" id="drawerAssignBtn">Assign Worker</button>
+          <button class="btn" id="drawerOverrideBtn">Override Priority</button>
+        </div>
+        <ol style="margin:4px 0 0 18px;padding:0;font-size:12px;color:var(--text-secondary);">
+          ${trace.map((t) => `<li style="margin-bottom:4px;"><strong>${escapeHtml(t.name)}:</strong> ${escapeHtml(t.summary)}</li>`).join('')}
+        </ol>
+      </div>
+    </div>
+    `,
+    triggerEl
+  );
+
+  document.getElementById('btnCloseCaseDrawer')?.addEventListener('click', () => closeCaseDrawer());
+  document.getElementById('drawerAssignBtn')?.addEventListener('click', () => openAssignModal(inc));
+  document.getElementById('drawerOverrideBtn')?.addEventListener('click', () => openOverrideModal(inc));
 }
 
 function openAssignModal(inc) {
@@ -356,97 +597,236 @@ function openOverrideModal(inc) {
 
 async function renderActiveSection(refreshGlobalKpis) {
   const stage = document.getElementById('officerCenterStage');
-  const layout = document.getElementById('commandLayout');
-  const showRightDrawer = ['dashboard', 'complaints', 'map'].includes(activeSection);
-  layout.classList.toggle('no-right-drawer', !showRightDrawer);
-  document.getElementById('officerRightDrawer').classList.toggle('hidden', !showRightDrawer);
 
   if (mainMap && activeSection !== 'map') {
-    try { mainMap.remove(); } catch (_e) {}
+    try { mainMap.destroy(); } catch (_e) {}
     mainMap = null;
+  }
+  if (overviewMap && activeSection !== 'dashboard') {
+    try { overviewMap.destroy(); } catch (_e) {}
+    overviewMap = null;
   }
 
   if (activeSection === 'dashboard') {
-    renderDashboardHome(stage);
+    await renderDashboardHome(stage, refreshGlobalKpis);
   } else if (activeSection === 'complaints') {
     renderComplaintsStage(stage, refreshGlobalKpis);
   } else if (activeSection === 'map') {
     await renderMapStage(stage);
   } else if (activeSection === 'preventive') {
     await renderPreventiveInspectionsStage(stage, refreshGlobalKpis);
-  } else if (activeSection === 'workers') {
-    await renderWorkersStage(stage, refreshGlobalKpis);
-  } else if (activeSection === 'reports') {
-    await renderReportsAndAiStage(stage, refreshGlobalKpis);
+  } else if (activeSection === 'assets') {
+    await renderAssetsStage(stage);
+  } else if (activeSection === 'workers' || activeSection === 'budget') {
+    await renderWorkersStage(stage, refreshGlobalKpis, null, activeSection === 'budget');
+  } else if (activeSection === 'reports' || activeSection === 'whatif') {
+    await renderReportsAndAiStage(stage, refreshGlobalKpis, activeSection === 'whatif');
+  } else if (activeSection === 'audit') {
+    await renderAuditHistoryStage(stage);
+  } else if (activeSection === 'reminders') {
+    await renderRemindersStage(stage);
   }
 }
 
-function renderDashboardHome(stage) {
+async function renderDashboardHome(stage, refreshGlobalKpis) {
   const q = cachedData.queue || { emergencyReview: [], incidentRepair: [], manualReview: [] };
-  const urgent = q.emergencyReview || [];
-  const allActive = [...urgent, ...(q.incidentRepair || []), ...(q.manualReview || [])];
+  const allActive = [...(q.emergencyReview || []), ...(q.incidentRepair || []), ...(q.manualReview || [])];
   const zeroComplaint = cachedData.silent?.mandatoryDemoBuilding;
 
+  const urgentCount = cachedData.kpi?.criticalIncidents ?? (q.emergencyReview || []).length;
+  const availableCrewsCount = cachedData.kpi?.availableCrews ?? (cachedData.crews?.crews || []).filter((c) => c.status === 'available').length;
+  const inspectionsDueCount = cachedData.kpi?.overdueInspections ?? cachedData.silent?.overdueCount ?? 0;
+  const blockedDeferredCount = computeBlockedOrDeferredCount(q);
+
   stage.innerHTML = `
-    <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-        <div>
-          <h2 style="margin:0;font-size:18px;">Urgent Problems Needing Attention (${urgent.length})</h2>
-          <div style="font-size:12.5px;color:var(--text-muted);">Sorted by safety risk and unresolved duration — click any item to see why it is prioritized.</div>
-        </div>
-        <button class="btn btn-sm" id="btnRecalcDash">Refresh Priorities</button>
+    <!-- Top 4 Executive Summary Cards -->
+    <div class="summary-kpi-grid" aria-label="Ward summary metrics">
+      <div class="summary-kpi-card urgent">
+        <div class="summary-kpi-num" data-countup="${urgentCount}">0</div>
+        <div class="summary-kpi-label">Urgent Cases</div>
+        <div class="summary-kpi-sub">Safety-critical attention needed</div>
       </div>
-      <div style="display:flex;flex-direction:column;gap:8px;">
-        ${allActive
-          .slice(0, 8)
-          .map(
-            (i) => `
-          <div class="card" style="background:var(--bg-navy);padding:11px 14px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:10px;" data-dash-inc="${i.id}">
-            <div>
-              <strong style="font-size:13.5px;">${escapeHtml(i.title)}</strong>
-              <div style="font-size:12px;color:var(--text-muted);">
-                ${escapeHtml(i.incident_code)} • ${escapeHtml(i.category)} • ${escapeHtml(i.landmark || i.nearby_address || 'Ward 42 Demo')} • ${i.days_unresolved ?? 0}d open
-              </div>
-            </div>
-            <div style="display:flex;align-items:center;gap:8px;">
-              ${priorityBadge(i.final_priority || 'Medium')}
-              <span class="btn btn-sm">Inspect</span>
-            </div>
-          </div>`
-          )
-          .join('')}
+      <div class="summary-kpi-card crews">
+        <div class="summary-kpi-num" data-countup="${availableCrewsCount}">0</div>
+        <div class="summary-kpi-label">Crews Available Today</div>
+        <div class="summary-kpi-sub">Ready for immediate dispatch</div>
+      </div>
+      <div class="summary-kpi-card inspect">
+        <div class="summary-kpi-num" data-countup="${inspectionsDueCount}">0</div>
+        <div class="summary-kpi-label">Assets Due for Inspection</div>
+        <div class="summary-kpi-sub">Proactive checks overdue</div>
+      </div>
+      <div class="summary-kpi-card blocked">
+        <div class="summary-kpi-num" data-countup="${blockedDeferredCount}">0</div>
+        <div class="summary-kpi-label">Blocked or Deferred Cases</div>
+        <div class="summary-kpi-sub">Needs review or follow-up</div>
       </div>
     </div>
 
-    ${
-      zeroComplaint
-        ? `<div class="card" style="border-color:rgba(168,85,247,0.5);">
-            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-              <div>
-                <span class="badge badge-proactive">Preventive Inspection Needed (0 Citizen Complaints)</span>
-                <h3 style="margin:6px 0 4px;font-size:16px;">${escapeHtml(zeroComplaint.name)}</h3>
-                <div style="font-size:12.5px;color:var(--text-secondary);">
-                  Citizen complaints: <strong>0</strong> | Last inspection: <strong>Overdue (${zeroComplaint.daysOverdue} days)</strong> | Condition: <strong>${escapeHtml(zeroComplaint.previous_condition)}</strong>
-                </div>
-              </div>
-              <button class="btn btn-primary btn-sm" id="btnGoPreventive">View Preventive Inspections</button>
+    <!-- 12-Column Bento Workspace -->
+    <div class="dashboard-grid">
+      <!-- Primary: Ranked Maintenance Queue -->
+      <div class="card bento-col-7">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+          <div>
+            <h2 style="margin:0;font-size:18px;">Ranked Maintenance Queue (${allActive.length})</h2>
+            <div style="font-size:12.5px;color:var(--text-secondary);">Ordered by safety risk and duration — click any case to inspect reasons or assign workers.</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <div class="segmented-control" role="tablist" aria-label="Queue view mode">
+              <button class="seg-btn ${overviewViewMode === 'list' ? 'active' : ''}" id="btnOverviewList" role="tab" aria-selected="${overviewViewMode === 'list'}">List</button>
+              <button class="seg-btn ${overviewViewMode === 'map' ? 'active' : ''}" id="btnOverviewMap" role="tab" aria-selected="${overviewViewMode === 'map'}">Map</button>
             </div>
-          </div>`
-        : ''
-    }
+            <button class="btn btn-sm" id="btnRecalcDash">Refresh</button>
+          </div>
+        </div>
+
+        <div id="overviewQueueContainer">
+          ${
+            overviewViewMode === 'map'
+              ? `<div class="map-container" id="overviewWardMap" style="height:420px;"></div>
+                 <div style="font-size:12px;color:var(--text-secondary);margin-top:8px;">
+                   Shared priority colors match the queue list. Click any marker to inspect reasons.
+                 </div>`
+              : !allActive.length
+                ? `<div class="notice-banner">All reported maintenance problems are currently resolved.</div>`
+                : `<div class="queue-list">
+                    ${allActive
+                      .slice(0, 10)
+                      .map((i) => {
+                        const safetyRules = parseJsonSafe(i.safety_rules_triggered_json, []);
+                        const shapObj = parseJsonSafe(i.shap_values_json, null);
+                        const oneReason = buildPlainEnglishReasons(i, safetyRules, shapObj, null)[0];
+                        const prio = i.final_priority || 'Medium';
+                        return `
+                          <div class="queue-card ${priorityBorderClass(prio)} ${selectedIncidentId === i.id ? 'selected' : ''}" data-dash-inc="${i.id}">
+                            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
+                              <div>
+                                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:3px;">
+                                  <span style="font-family:var(--font-mono);font-size:11.5px;color:var(--accent-hover);font-weight:600;">${escapeHtml(i.incident_code)}</span>
+                                  <span style="font-size:12px;color:var(--text-muted);">${escapeHtml(i.category)} • ${i.days_unresolved ?? 0}d open</span>
+                                </div>
+                                <strong style="font-size:14.5px;color:var(--text-primary);">${escapeHtml(i.title)}</strong>
+                              </div>
+                              <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+                                ${priorityBadge(prio, i.status)}
+                              </div>
+                            </div>
+                            <div style="font-size:12.5px;color:var(--text-secondary);">
+                              <strong>Reason:</strong> ${escapeHtml(oneReason)}
+                            </div>
+                            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding-top:4px;">
+                              <span style="font-size:12px;color:var(--text-muted);">
+                                ${escapeHtml(i.landmark || i.nearby_address || 'Ward 42 Demo')} • <strong>${escapeHtml(humanStatusLabel(i.status))}</strong>
+                              </span>
+                              <div style="display:flex;gap:6px;">
+                                <button class="btn btn-sm" data-open-drawer="${i.id}">Details</button>
+                                <span class="btn btn-sm btn-primary">Inspect &amp; Act</span>
+                              </div>
+                            </div>
+                          </div>`;
+                      })
+                      .join('')}
+                  </div>`
+          }
+        </div>
+      </div>
+
+      <!-- Secondary: "Why this rank?" Panel & Preventive Highlight -->
+      <div class="bento-col-5" style="display:flex;flex-direction:column;gap:16px;">
+        <div class="card" id="inspectorPanel">
+          <div style="color:var(--text-muted);font-size:13px;">Select any problem to see why it is prioritized and assign a worker.</div>
+        </div>
+
+        ${
+          zeroComplaint
+            ? `<div class="card interactive-card" style="border-left:4px solid #7C3AED;">
+                <div style="display:flex;justify-content:space-between;align-items:start;gap:8px;margin-bottom:6px;">
+                  <span class="badge badge-proactive">0 Citizen Complaints</span>
+                  <span style="font-size:11.5px;color:var(--text-muted);">Preventive Check</span>
+                </div>
+                <h3 style="margin:4px 0;font-size:16px;">${escapeHtml(zeroComplaint.name)}</h3>
+                <p style="font-size:12.5px;color:var(--text-secondary);margin:4px 0 12px;">
+                  Find problems before citizens report them. Inspection overdue by <strong>${zeroComplaint.daysOverdue} days</strong> (${escapeHtml(zeroComplaint.previous_condition)} known condition).
+                </p>
+                <button class="btn btn-sm btn-navy" id="btnGoPreventive">Open Preventive Inspections</button>
+              </div>`
+            : ''
+        }
+      </div>
+    </div>
   `;
 
-  stage.querySelectorAll('[data-dash-inc]').forEach((el) => {
-    el.onclick = () => inspectIncident(Number(el.getAttribute('data-dash-inc')));
+  // Smooth count-up animation for top summary cards
+  stage.querySelectorAll('[data-countup]').forEach((el) => {
+    animateCounter(el, Number(el.getAttribute('data-countup')));
   });
+
+  if (overviewViewMode === 'map') {
+    const ward = cachedData.ward;
+    if (overviewMap) {
+      try { overviewMap.destroy(); } catch (_e) {}
+      overviewMap = null;
+    }
+    overviewMap = await createWardMap('overviewWardMap', ward, {
+      zoom: 14,
+      onStatusChange: updateMapStatusBadge,
+      onFallbackReloadNeeded: () => renderDashboardHome(stage, refreshGlobalKpis),
+    });
+    const layers = cachedData.mapData?.layers;
+    if (overviewMap && layers) {
+      for (const i of layers.aiPriorityVisualization || []) {
+        if (i.latitude == null || i.longitude == null) continue;
+        overviewMap.addCirclePin({
+          lat: Number(i.latitude),
+          lng: Number(i.longitude),
+          radius: i.final_priority === 'Critical' ? 10 : 8,
+          color: '#FFFFFF',
+          fillColor: priorityColorHex(i.final_priority, i.status),
+          fillOpacity: 0.94,
+          tooltip: `${escapeHtml(i.incident_code)}: ${escapeHtml(i.title)} (${escapeHtml(i.final_priority || i.status)})`,
+          onClick: () => inspectIncident(i.id),
+        });
+      }
+    }
+  }
+
+  document.getElementById('btnOverviewList').onclick = () => {
+    overviewViewMode = 'list';
+    renderDashboardHome(stage, refreshGlobalKpis);
+  };
+  document.getElementById('btnOverviewMap').onclick = () => {
+    overviewViewMode = 'map';
+    renderDashboardHome(stage, refreshGlobalKpis);
+  };
+
+  stage.querySelectorAll('[data-dash-inc]').forEach((el) => {
+    el.onclick = (e) => {
+      if (e.target.closest('[data-open-drawer]')) return;
+      inspectIncident(Number(el.getAttribute('data-dash-inc')));
+    };
+  });
+
+  stage.querySelectorAll('[data-open-drawer]').forEach((btn) => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      inspectIncident(Number(btn.getAttribute('data-open-drawer')), { openDrawer: true, triggerEl: btn });
+    };
+  });
+
   document.getElementById('btnRecalcDash').onclick = async () => {
     await apiFetch('/api/priority/recompute-all', { method: 'POST', body: '{}' });
-    await refreshAllData();
-    renderDashboardHome(stage);
+    await refreshAllData(refreshGlobalKpis);
+    await renderDashboardHome(stage, refreshGlobalKpis);
   };
+
   document.getElementById('btnGoPreventive')?.addEventListener('click', () => {
     document.querySelector('[data-nav="preventive"]')?.click();
   });
+
+  if (selectedIncidentId) {
+    await inspectIncident(selectedIncidentId);
+  }
 }
 
 function renderComplaintsStage(stage, refreshGlobalKpis) {
@@ -460,49 +840,62 @@ function renderComplaintsStage(stage, refreshGlobalKpis) {
     : [];
 
   stage.innerHTML = `
-    <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-        <h2 style="margin:0;font-size:18px;">All Complaints (${all.length})</h2>
-        <button class="btn btn-sm btn-primary" id="btnOfficerIntake">+ Register Phone / Walk-In Complaint</button>
-      </div>
-      <div class="table-wrap">
-        <table class="data-table">
-          <thead>
-            <tr><th>ID</th><th>Problem</th><th>Category</th><th>Priority</th><th>Status</th><th>Actions</th></tr>
-          </thead>
-          <tbody>
-            ${all
-              .map(
-                (i) => `
-              <tr>
-                <td style="font-family:var(--font-mono);color:var(--accent-cyan);">${escapeHtml(i.incident_code)}</td>
-                <td>${escapeHtml(i.title)}</td>
-                <td>${escapeHtml(i.category)}</td>
-                <td>${priorityBadge(i.final_priority || 'Medium')}</td>
-                <td>${escapeHtml(i.status)}</td>
-                <td style="display:flex;gap:6px;">
-                  <button class="btn btn-sm btn-primary" data-view-inc="${i.id}">Inspect</button>
-                </td>
-              </tr>`
-              )
-              .join('')}
-          </tbody>
-        </table>
+    <div class="dashboard-grid">
+      <div class="card bento-col-8">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+          <div>
+            <h2 style="margin:0;font-size:18px;">All Complaints (${all.length})</h2>
+            <div style="font-size:12.5px;color:var(--text-secondary);">Click any case to view full details, timeline, and assignment tools.</div>
+          </div>
+          <button class="btn btn-sm btn-primary" id="btnOfficerIntake">+ Register Phone / Walk-In Complaint</button>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr><th>ID</th><th>Problem</th><th>Category</th><th>Priority</th><th>Status</th><th>Actions</th></tr>
+            </thead>
+            <tbody>
+              ${all
+                .map(
+                  (i) => `
+                <tr>
+                  <td style="font-family:var(--font-mono);color:var(--accent-hover);font-weight:600;">${escapeHtml(i.incident_code)}</td>
+                  <td><strong>${escapeHtml(i.title)}</strong><div style="font-size:11.5px;color:var(--text-muted);">${escapeHtml(i.landmark || i.nearby_address || 'Ward 42')}</div></td>
+                  <td>${escapeHtml(i.category)}</td>
+                  <td>${priorityBadge(i.final_priority || 'Medium', i.status)}</td>
+                  <td>${escapeHtml(humanStatusLabel(i.status))}</td>
+                  <td style="display:flex;gap:6px;">
+                    <button class="btn btn-sm btn-primary" data-view-inc="${i.id}">Inspect</button>
+                  </td>
+                </tr>`
+                )
+                .join('')}
+            </tbody>
+          </table>
+        </div>
+
+        <details style="margin-top:14px;font-size:12.5px;">
+          <summary style="cursor:pointer;color:var(--accent-hover);font-weight:600;">Advanced Options (Duplicate Complaint Review)</summary>
+          <div style="margin-top:8px;">
+            <button class="btn btn-sm" id="btnCheckMarketDuplicates">Check Duplicates for Market Pothole (INC-2026-001)</button>
+            <div id="dupOutBox" style="margin-top:8px;"></div>
+          </div>
+        </details>
       </div>
 
-      <details style="margin-top:12px;font-size:12.5px;">
-        <summary style="cursor:pointer;color:var(--text-muted);">Advanced Options (Duplicate Complaint Review)</summary>
-        <div style="margin-top:8px;">
-          <button class="btn btn-sm" id="btnCheckMarketDuplicates">Check Duplicates for Market Pothole (INC-2026-001)</button>
-          <div id="dupOutBox" style="margin-top:8px;"></div>
-        </div>
-      </details>
+      <div class="card bento-col-4" id="inspectorPanel">
+        <div style="color:var(--text-muted);font-size:13px;">Select a complaint to view explanation and assign a worker.</div>
+      </div>
     </div>
   `;
 
   stage.querySelectorAll('[data-view-inc]').forEach((b) => {
-    b.onclick = () => inspectIncident(Number(b.getAttribute('data-view-inc')));
+    b.onclick = () => inspectIncident(Number(b.getAttribute('data-view-inc')), { openDrawer: true, triggerEl: b });
   });
+
+  if (selectedIncidentId) {
+    inspectIncident(selectedIncidentId);
+  }
 
   document.getElementById('btnCheckMarketDuplicates').onclick = async () => {
     const m = all.find((x) => x.incident_code === 'INC-2026-001');
@@ -514,7 +907,7 @@ function renderComplaintsStage(stage, refreshGlobalKpis) {
       : res.candidates
           .map(
             (c) => `
-          <div class="card" style="background:var(--bg-navy);margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;">
+          <div class="card" style="background:var(--surface-secondary);margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;">
             <span><strong>${escapeHtml(c.incidentCode)}</strong> — ${escapeHtml(c.title)} (${c.matchScore}% match)</span>
             <button class="btn btn-sm btn-primary" data-merge-dup="${c.candidateId}" data-prim="${m.id}">Merge</button>
           </div>`
@@ -573,52 +966,70 @@ function renderComplaintsStage(stage, refreshGlobalKpis) {
 async function renderMapStage(stage) {
   const ward = cachedData.ward;
   stage.innerHTML = `
-    <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
-        <div>
-          <h2 style="margin:0;font-size:18px;">Incident Map — ${escapeHtml(ward.name)}</h2>
-          <div style="font-size:12px;color:var(--text-muted);">
-            Demonstration Ward View (No-Key Mode — not a live street map). Click any marker to inspect or open in Google Maps.
+    <div class="dashboard-grid">
+      <div class="card bento-col-8">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+          <div>
+            <h2 style="margin:0;font-size:18px;">Incident Map — ${escapeHtml(ward.name)}</h2>
+            <div id="officerMapSubtitle" style="font-size:12px;color:var(--text-secondary);">
+              Loading map view... Click any marker to open its details.
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <select class="select" id="fltCategory" style="width:150px;">
+              <option value="">All Categories</option>
+              <option value="roads">Roads</option>
+              <option value="drainage">Drainage</option>
+              <option value="water_networks">Water Supply</option>
+              <option value="streetlights">Streetlights</option>
+              <option value="public_buildings">Public Buildings</option>
+            </select>
+            <select class="select" id="fltPriority" style="width:130px;">
+              <option value="">All Priorities</option>
+              <option value="Critical">Critical</option>
+              <option value="High">High</option>
+              <option value="Medium">Medium</option>
+              <option value="Low">Low</option>
+            </select>
           </div>
         </div>
-        <div style="display:flex;gap:8px;">
-          <select class="select" id="fltCategory" style="width:150px;">
-            <option value="">All Categories</option>
-            <option value="roads">Roads</option>
-            <option value="drainage">Drainage</option>
-            <option value="water_networks">Water Supply</option>
-            <option value="streetlights">Streetlights</option>
-            <option value="public_buildings">Public Buildings</option>
-          </select>
-          <select class="select" id="fltPriority" style="width:130px;">
-            <option value="">All Priorities</option>
-            <option value="Critical">Critical</option>
-            <option value="High">High</option>
-            <option value="Medium">Medium</option>
-            <option value="Low">Low</option>
-          </select>
+
+        <div class="map-container" id="officerGisMap"></div>
+
+        <div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;font-size:12px;color:var(--text-secondary);">
+          <span><span class="dot" style="background:#DC2626;"></span> Urgent (Critical)</span>
+          <span><span class="dot" style="background:#EA580C;"></span> High</span>
+          <span><span class="dot" style="background:#CA8A04;"></span> Medium</span>
+          <span><span class="dot" style="background:#16803D;"></span> Low</span>
+          <span><span class="dot" style="background:#64748B;"></span> Resolved</span>
+          <span><span class="dot" style="background:#7C3AED;"></span> Preventive Inspection (0 Complaints)</span>
         </div>
       </div>
 
-      <div class="map-container" id="officerGisMap"></div>
-
-      <div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:12px;color:var(--text-secondary);">
-        <span><span class="dot" style="background:#ef4444;"></span> Critical</span>
-        <span><span class="dot" style="background:#f97316;"></span> High</span>
-        <span><span class="dot" style="background:#eab308;"></span> Medium</span>
-        <span><span class="dot" style="background:#22c55e;"></span> Low</span>
-        <span><span class="dot" style="background:#64748b;"></span> Resolved</span>
-        <span><span class="dot" style="background:#a855f7;"></span> Preventive Inspection Needed (0 Complaints)</span>
+      <div class="card bento-col-4" id="inspectorPanel">
+        <div style="color:var(--text-muted);font-size:13px;">Click any marker on the map to inspect its priority reason and assign a worker.</div>
       </div>
     </div>
   `;
 
-  mainMap = L.map('officerGisMap').setView([ward.center.lat, ward.center.lng], 14);
-  await attachWardVisualization(mainMap, ward, { onStatusChange: updateMapStatusBadge });
-  const markerLayer = L.layerGroup().addTo(mainMap);
+  if (mainMap) {
+    try { mainMap.destroy(); } catch (_e) {}
+    mainMap = null;
+  }
+
+  mainMap = await createWardMap('officerGisMap', ward, {
+    zoom: 14,
+    onStatusChange: (info) => {
+      updateMapStatusBadge(info);
+      const sub = document.getElementById('officerMapSubtitle');
+      if (sub && info?.message) sub.textContent = `${info.message} Click any marker to inspect details.`;
+    },
+    onFallbackReloadNeeded: () => renderMapStage(stage),
+  });
 
   const drawMarkers = () => {
-    markerLayer.clearLayers();
+    if (!mainMap) return;
+    mainMap.clearMarkers();
     const fCat = document.getElementById('fltCategory').value;
     const fPrio = document.getElementById('fltPriority').value;
     const layers = cachedData.mapData.layers;
@@ -627,49 +1038,74 @@ async function renderMapStage(stage) {
       if (i.latitude == null || i.longitude == null) continue;
       if (fCat && i.category !== fCat) continue;
       if (fPrio && i.final_priority !== fPrio) continue;
-      const m = L.circleMarker([Number(i.latitude), Number(i.longitude)], {
+      mainMap.addCirclePin({
+        lat: Number(i.latitude),
+        lng: Number(i.longitude),
         radius: i.final_priority === 'Critical' ? 10 : 8,
-        color: '#ffffff',
-        weight: 1.5,
+        color: '#FFFFFF',
         fillColor: priorityColorHex(i.final_priority, i.status),
-        fillOpacity: 0.92,
+        fillOpacity: 0.94,
+        tooltip: `${escapeHtml(i.incident_code)}: ${escapeHtml(i.title)} (${escapeHtml(i.final_priority || i.status)})`,
+        onClick: () => inspectIncident(i.id),
       });
-      m.bindTooltip(`${i.incident_code}: ${i.title} (${i.final_priority || i.status})`);
-      m.on('click', () => inspectIncident(i.id));
-      m.addTo(markerLayer);
     }
 
     for (const a of layers.proactiveInspectionRecommendations) {
       if (fCat && a.category !== fCat) continue;
-      L.circleMarker([Number(a.latitude), Number(a.longitude)], {
+      mainMap.addCirclePin({
+        lat: Number(a.latitude),
+        lng: Number(a.longitude),
         radius: 8,
-        color: '#e9d5ff',
-        weight: 2,
-        fillColor: '#a855f7',
-        fillOpacity: 0.85,
-      })
-        .bindTooltip(`Preventive Inspection: ${a.name} (${a.complaintCount} complaints, ${a.daysOverdue}d overdue)`)
-        .addTo(markerLayer);
+        color: '#DDD6FE',
+        fillColor: '#7C3AED',
+        fillOpacity: 0.88,
+        tooltip: `Preventive Inspection: ${escapeHtml(a.name)} (${a.complaintCount} complaints, ${a.daysOverdue}d overdue)`,
+      });
     }
   };
 
   drawMarkers();
   document.getElementById('fltCategory').onchange = drawMarkers;
   document.getElementById('fltPriority').onchange = drawMarkers;
+  if (selectedIncidentId) await inspectIncident(selectedIncidentId);
+}
+
+function classifyInspectionBadge(a) {
+  const cond = String(a.previous_condition || '').toLowerCase();
+  if (cond === 'unknown' || Number(a.data_completeness_pct) < 40) {
+    return '<span class="badge badge-warn">Insufficient information</span>';
+  }
+  if (cond === 'poor' || cond === 'damaged' || cond === 'critical') {
+    return '<span class="badge badge-critical">Confirmed defect</span>';
+  }
+  if (Number(a.daysOverdue) > 0) {
+    return '<span class="badge badge-high">Inspection recommended</span>';
+  }
+  return '<span class="badge badge-low">Routine monitoring</span>';
 }
 
 async function renderPreventiveInspectionsStage(stage, refreshGlobalKpis) {
   const s = cachedData.silent;
-  const assetsRes = await apiFetch('/api/assets');
-  const assets = assetsRes.assets || [];
 
   stage.innerHTML = `
-    <div class="notice-banner">
-      <strong>Preventive Inspections (Zero-Complaint Detection):</strong> Finds overdue or neglected public infrastructure even when nobody has complained. Does not claim to predict building collapses.
+    <div class="card" style="background:linear-gradient(135deg,#FFFFFF 0%,#F5F3FF 100%);border-color:#DDD6FE;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+        <div>
+          <span class="badge badge-proactive" style="margin-bottom:6px;">Proactive Maintenance</span>
+          <h2 style="margin:0;font-size:20px;">Find problems before citizens report them</h2>
+          <p style="margin:4px 0 0;font-size:13px;color:var(--text-secondary);">
+            Highlights overdue or poorly documented public assets with zero citizen complaints. Does not claim to predict building collapses without physical inspection evidence.
+          </p>
+        </div>
+        <div style="text-align:right;">
+          <div class="summary-kpi-num tabular-nums" style="color:#6D28D9;">${s.zeroComplaintOverdueCount ?? s.overdueAssets.length}</div>
+          <div style="font-size:12px;color:var(--text-secondary);">Zero-Complaint Overdue Assets</div>
+        </div>
+      </div>
     </div>
 
     <div class="card">
-      <h2 style="margin:0 0 10px;font-size:18px;">Assets Requiring Inspection (${s.overdueAssets.length})</h2>
+      <h3 style="margin:0 0 12px;font-size:17px;">Assets Requiring Inspection (${s.overdueAssets.length})</h3>
       <div class="grid-2">
         ${s.overdueAssets
           .map((a) => {
@@ -681,16 +1117,20 @@ async function renderPreventiveInspectionsStage(stage, refreshGlobalKpis) {
                   ? 'Inspection Required — Insufficient Information in maintenance records.'
                   : a.triggers.slice(0, 2).join('; ');
             return `
-            <div class="card" style="background:var(--bg-navy);border-color:${a.complaintCount === 0 ? 'rgba(168,85,247,0.55)' : 'var(--border-subtle)'};">
-              <div style="display:flex;justify-content:space-between;align-items:start;gap:8px;">
-                <strong>${escapeHtml(a.name)}</strong>
-                <span class="badge badge-proactive">${a.complaintCount} Complaints</span>
+            <div class="card interactive-card" style="border-left:4px solid ${a.complaintCount === 0 ? '#7C3AED' : '#0E9AA7'};">
+              <div style="display:flex;justify-content:space-between;align-items:start;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+                <strong style="font-size:15px;">${escapeHtml(a.name)}</strong>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <span class="badge badge-proactive">${a.complaintCount} Citizen Complaints</span>
+                  ${classifyInspectionBadge(a)}
+                </div>
               </div>
-              <div style="font-size:12px;color:var(--text-muted);margin:6px 0;">
-                Location: ${escapeHtml(a.zone_name)} | Last Inspection: <strong>${a.last_inspection_date ? `${formatDate(a.last_inspection_date)} (Overdue)` : 'Never (Overdue)'}</strong><br/>
+              <div style="font-size:12.5px;color:var(--text-secondary);margin:6px 0;">
+                Location: <strong>${escapeHtml(a.zone_name)}</strong><br/>
+                Last Inspection: <strong>${a.last_inspection_date ? `${formatDate(a.last_inspection_date)} (Overdue)` : 'Never Recorded (Overdue)'}</strong><br/>
                 Known Condition: <strong>${escapeHtml(a.previous_condition)}</strong>
               </div>
-              <div style="font-size:12.5px;margin-bottom:10px;">
+              <div style="font-size:12.5px;margin-bottom:12px;color:var(--text-primary);">
                 <strong>Why recommended:</strong> ${escapeHtml(reasonText)}
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
@@ -705,30 +1145,6 @@ async function renderPreventiveInspectionsStage(stage, refreshGlobalKpis) {
           })
           .join('')}
       </div>
-
-      <details style="margin-top:14px;">
-        <summary style="cursor:pointer;color:var(--text-muted);font-size:12.5px;">Advanced Options (Full Infrastructure Asset Registry — ${assets.length} Assets & CSV Import)</summary>
-        <div class="table-wrap" style="margin-top:10px;">
-          <table class="data-table">
-            <thead><tr><th>Code</th><th>Name</th><th>Category</th><th>Installed</th><th>Condition</th><th>Data Reliability</th></tr></thead>
-            <tbody>
-              ${assets
-                .map(
-                  (a) => `
-                <tr>
-                  <td style="font-family:var(--font-mono);">${escapeHtml(a.asset_code)}</td>
-                  <td>${escapeHtml(a.name)}</td>
-                  <td>${escapeHtml(a.category)}</td>
-                  <td>${a.installation_year || 'Unknown'}</td>
-                  <td>${escapeHtml(a.previous_condition)}</td>
-                  <td>${escapeHtml(a.reliability.reliabilityCategory)} (${a.reliability.completenessPct}%)</td>
-                </tr>`
-                )
-                .join('')}
-            </tbody>
-          </table>
-        </div>
-      </details>
     </div>
   `;
 
@@ -771,7 +1187,45 @@ async function renderPreventiveInspectionsStage(stage, refreshGlobalKpis) {
   });
 }
 
-async function renderWorkersStage(stage, refreshGlobalKpis, budgetCapInr = null) {
+async function renderAssetsStage(stage) {
+  const assetsRes = await apiFetch('/api/assets');
+  const assets = assetsRes.assets || [];
+
+  stage.innerHTML = `
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+        <div>
+          <h2 style="margin:0;font-size:18px;">Registered Municipal Assets (${assets.length})</h2>
+          <div style="font-size:12.5px;color:var(--text-secondary);">Infrastructure inventory, recorded condition, department responsibility, and data completeness.</div>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr><th>Code</th><th>Asset Name</th><th>Category</th><th>Installed</th><th>Condition</th><th>Data Reliability</th></tr>
+          </thead>
+          <tbody>
+            ${assets
+              .map(
+                (a) => `
+              <tr>
+                <td style="font-family:var(--font-mono);color:var(--accent-hover);font-weight:600;">${escapeHtml(a.asset_code)}</td>
+                <td><strong>${escapeHtml(a.name)}</strong><div style="font-size:11.5px;color:var(--text-muted);">${escapeHtml(a.zone_name || 'Ward 42')}</div></td>
+                <td>${escapeHtml(a.category)}</td>
+                <td>${a.installation_year || 'Unknown'}</td>
+                <td>${escapeHtml(a.previous_condition)}</td>
+                <td><span class="badge ${a.reliability.completenessPct < 40 ? 'badge-warn' : 'badge-info'}">${escapeHtml(a.reliability.reliabilityCategory)} (${a.reliability.completenessPct}%)</span></td>
+              </tr>`
+              )
+              .join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+async function renderWorkersStage(stage, refreshGlobalKpis, budgetCapInr = null, focusBudget = false) {
   const data = cachedData.crews;
   const sched = await apiFetch('/api/crews/schedule-recommendations', {
     method: 'POST',
@@ -783,30 +1237,30 @@ async function renderWorkersStage(stage, refreshGlobalKpis, budgetCapInr = null)
       <h2 style="margin:0 0 10px;font-size:18px;">Repairs Waiting for Officer Verification</h2>
       ${
         !data.pendingRepairs.length
-          ? '<div style="color:var(--text-muted);">No repair submissions yet.</div>'
+          ? '<div style="color:var(--text-muted);font-size:13px;">No pending repair verifications at the moment.</div>'
           : data.pendingRepairs
               .map(
                 (rr) => `
-              <div class="card" style="background:var(--bg-navy);margin-bottom:8px;">
-                <div style="display:flex;justify-content:space-between;align-items:center;">
+              <div class="card" style="background:var(--surface-secondary);margin-bottom:10px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
                   <strong>${escapeHtml(rr.incident_code)} — ${escapeHtml(rr.incident_title)}</strong>
                   <span class="badge ${rr.verification_status === 'pending' ? 'badge-warn' : 'badge-low'}">${escapeHtml(rr.verification_status)}</span>
                 </div>
-                <div style="font-size:12.5px;color:var(--text-secondary);margin:4px 0;">
-                  Worker: ${escapeHtml(rr.worker_name)}<br/>
+                <div style="font-size:12.5px;color:var(--text-secondary);margin:6px 0;">
+                  Worker: <strong>${escapeHtml(rr.worker_name)}</strong><br/>
                   Notes: ${escapeHtml(rr.repair_summary)}
                 </div>
                 ${
                   rr.before_photo_url || rr.after_photo_url
                     ? `<div style="display:flex;gap:8px;margin:6px 0;">
-                        ${rr.before_photo_url ? `<img src="${escapeHtml(rr.before_photo_url)}" alt="Before" style="width:80px;height:60px;object-fit:cover;border-radius:4px;"/>` : ''}
-                        ${rr.after_photo_url ? `<img src="${escapeHtml(rr.after_photo_url)}" alt="After" style="width:80px;height:60px;object-fit:cover;border-radius:4px;"/>` : ''}
+                        ${rr.before_photo_url ? `<img src="${escapeHtml(rr.before_photo_url)}" alt="Before" style="width:90px;height:68px;object-fit:cover;border-radius:6px;border:1px solid var(--border);"/>` : ''}
+                        ${rr.after_photo_url ? `<img src="${escapeHtml(rr.after_photo_url)}" alt="After" style="width:90px;height:68px;object-fit:cover;border-radius:6px;border:1px solid var(--border);"/>` : ''}
                       </div>`
                     : ''
                 }
                 ${
                   rr.verification_status === 'pending'
-                    ? `<div style="display:flex;gap:8px;margin-top:8px;">
+                    ? `<div style="display:flex;gap:8px;margin-top:10px;">
                         <button class="btn btn-sm btn-primary" data-verify-repair="${rr.id}" data-dec="approved">Verify & Close Incident</button>
                         <button class="btn btn-sm btn-danger" data-verify-repair="${rr.id}" data-dec="rejected">Reject & Reopen</button>
                       </div>`
@@ -833,7 +1287,7 @@ async function renderWorkersStage(stage, refreshGlobalKpis, budgetCapInr = null)
                 <td>${escapeHtml(c.lead_worker_name || 'Unassigned')}</td>
                 <td><span class="badge ${c.status === 'available' ? 'badge-low' : 'badge-warn'}">${escapeHtml(c.status)}</span></td>
                 <td>
-                  <select class="select" style="width:120px;" data-crew-status="${c.id}">
+                  <select class="select" style="width:130px;" data-crew-status="${c.id}">
                     <option value="available" ${c.status === 'available' ? 'selected' : ''}>available</option>
                     <option value="assigned" ${c.status === 'assigned' ? 'selected' : ''}>assigned</option>
                     <option value="off_duty" ${c.status === 'off_duty' ? 'selected' : ''}>off_duty</option>
@@ -846,15 +1300,15 @@ async function renderWorkersStage(stage, refreshGlobalKpis, budgetCapInr = null)
         </table>
       </div>
 
-      <details style="margin-top:12px;">
-        <summary style="cursor:pointer;color:var(--text-muted);font-size:12.5px;">Advanced Options (Budget-Aware Scheduling Plan)</summary>
-        <div style="margin-top:10px;">
-          <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;">
-            <label style="font-size:12px;">Demo Budget Limit (INR):</label>
-            <input class="input" id="crewBudgetCap" type="number" style="width:130px;" value="${budgetCapInr ?? ''}" placeholder="Unlimited"/>
+      <details style="margin-top:14px;" ${focusBudget ? 'open' : ''}>
+        <summary style="cursor:pointer;color:var(--accent-hover);font-weight:600;font-size:13px;">Budget-Aware Scheduling Plan</summary>
+        <div style="margin-top:12px;">
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;">
+            <label style="font-size:12.5px;font-weight:600;">Demo Budget Limit (INR):</label>
+            <input class="input" id="crewBudgetCap" type="number" style="width:150px;" value="${budgetCapInr ?? ''}" placeholder="Unlimited"/>
             <button class="btn btn-sm btn-primary" id="btnRecalcBudget">Calculate Plan</button>
           </div>
-          <div class="notice-banner" style="margin-bottom:8px;">
+          <div class="notice-banner" style="margin-bottom:10px;">
             Selected: <strong>${sched.selectedTasks.length}</strong> | Deferred/Escalated: <strong>${sched.deferredTasks.length}</strong> |
             Estimated Cost: <strong>INR ${Number(sched.totalEstimatedCostInr).toLocaleString('en-IN')}</strong> |
             Unaddressed Urgent: <strong>${sched.unaddressedCriticalCount}</strong>
@@ -862,8 +1316,8 @@ async function renderWorkersStage(stage, refreshGlobalKpis, budgetCapInr = null)
           ${sched.recommendations
             .map(
               (r) => `
-            <div style="padding:6px 10px;border:1px solid var(--border-subtle);border-radius:6px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;">
-              <span style="font-size:12.5px;"><strong>${escapeHtml(r.incidentCode)}</strong> &rarr; ${escapeHtml(r.crewCode)} (~INR ${r.estimatedCostInr})</span>
+            <div style="padding:8px 12px;border:1px solid var(--border);border-radius:8px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;background:var(--surface);">
+              <span style="font-size:13px;"><strong>${escapeHtml(r.incidentCode)}</strong> &rarr; ${escapeHtml(r.crewCode)} (~INR ${r.estimatedCostInr})</span>
               <button class="btn btn-sm btn-primary" data-quick-assign="${r.incidentId}" data-quick-crew="${r.crewId}">Assign</button>
             </div>`
             )
@@ -875,7 +1329,7 @@ async function renderWorkersStage(stage, refreshGlobalKpis, budgetCapInr = null)
 
   document.getElementById('btnRecalcBudget').onclick = async () => {
     const val = document.getElementById('crewBudgetCap').value.trim();
-    await renderWorkersStage(stage, refreshGlobalKpis, val ? Number(val) : null);
+    await renderWorkersStage(stage, refreshGlobalKpis, val ? Number(val) : null, true);
   };
 
   stage.querySelectorAll('[data-crew-status]').forEach((sel) => {
@@ -885,7 +1339,7 @@ async function renderWorkersStage(stage, refreshGlobalKpis, budgetCapInr = null)
         body: JSON.stringify({ status: sel.value }),
       });
       await refreshAllData(refreshGlobalKpis);
-      await renderWorkersStage(stage, refreshGlobalKpis, budgetCapInr);
+      await renderWorkersStage(stage, refreshGlobalKpis, budgetCapInr, focusBudget);
     };
   });
 
@@ -899,7 +1353,7 @@ async function renderWorkersStage(stage, refreshGlobalKpis, budgetCapInr = null)
         }),
       });
       await refreshAllData(refreshGlobalKpis);
-      await renderWorkersStage(stage, refreshGlobalKpis, budgetCapInr);
+      await renderWorkersStage(stage, refreshGlobalKpis, budgetCapInr, focusBudget);
     };
   });
 
@@ -913,12 +1367,12 @@ async function renderWorkersStage(stage, refreshGlobalKpis, budgetCapInr = null)
         body: JSON.stringify({ decision: dec, notes }),
       });
       await refreshAllData(refreshGlobalKpis);
-      await renderWorkersStage(stage, refreshGlobalKpis, budgetCapInr);
+      await renderWorkersStage(stage, refreshGlobalKpis, budgetCapInr, focusBudget);
     };
   });
 }
 
-async function renderReportsAndAiStage(stage, refreshGlobalKpis) {
+async function renderReportsAndAiStage(stage, _refreshGlobalKpis, focusWhatIf = false) {
   const [mh, acc, remData] = await Promise.all([
     apiFetch('/api/priority/model-health'),
     apiFetch('/api/audit/accountability'),
@@ -933,21 +1387,21 @@ async function renderReportsAndAiStage(stage, refreshGlobalKpis) {
       <div style="display:flex;justify-content:space-between;align-items:start;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
         <div>
           <h2 style="margin:0;font-size:18px;">AI Performance & Model Health</h2>
-          <div style="font-size:12.5px;color:var(--text-muted);">
+          <div style="font-size:12.5px;color:var(--text-secondary);">
             Algorithm: <strong>Random Forest Classifier</strong> (with Safety Override Rules & Decision Tree Baseline)
           </div>
         </div>
-        <div style="display:flex;gap:8px;align-items:center;">
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
           <span class="badge badge-warn">Dataset: Synthetic (Real-world validation pending)</span>
           <button class="btn btn-sm btn-primary" id="btnRunModelTest">Run Model Test</button>
         </div>
       </div>
 
-      <p style="font-size:13px;color:var(--text-secondary);margin:0 0 10px;">
+      <p style="font-size:13px;color:var(--text-secondary);margin:0 0 12px;">
         <strong>What the algorithm does:</strong> Predicts whether a problem is Critical, High, Medium, or Low priority based on damage severity, safety risk, essential service dependency, accessibility impact, and unresolved days. If the ML service is offline, transparent priority rules take over automatically.
       </p>
 
-      <div id="modelTestResultBox" class="notice-banner" style="margin-bottom:12px;">
+      <div id="modelTestResultBox" class="notice-banner" style="margin-bottom:14px;">
         ${
           mh.lastInferenceStats?.lastSuccessTimestamp
             ? `Last successful prediction: <strong>${escapeHtml(mh.lastInferenceStats.lastTestResult?.predictedClass)}</strong> (${mh.lastInferenceStats.lastLatencyMs}ms)`
@@ -961,10 +1415,10 @@ async function renderReportsAndAiStage(stage, refreshGlobalKpis) {
               <table class="data-table">
                 <thead><tr><th>Model (Synthetic Test Set, n=${rfTest.test_samples})</th><th>Accuracy</th><th>Precision</th><th>Recall</th><th>F1-Score</th><th>Critical Recall</th></tr></thead>
                 <tbody>
-                  <tr><td><strong>Random Forest</strong></td><td>${(rfTest.accuracy * 100).toFixed(2)}%</td><td>${(rfTest.macro_precision * 100).toFixed(2)}%</td><td>${(rfTest.macro_recall * 100).toFixed(2)}%</td><td>${(rfTest.macro_f1 * 100).toFixed(2)}%</td><td>${(rfTest.critical_recall * 100).toFixed(2)}%</td></tr>
+                  <tr><td><strong>Random Forest</strong></td><td class="tabular-nums">${(rfTest.accuracy * 100).toFixed(2)}%</td><td class="tabular-nums">${(rfTest.macro_precision * 100).toFixed(2)}%</td><td class="tabular-nums">${(rfTest.macro_recall * 100).toFixed(2)}%</td><td class="tabular-nums">${(rfTest.macro_f1 * 100).toFixed(2)}%</td><td class="tabular-nums">${(rfTest.critical_recall * 100).toFixed(2)}%</td></tr>
                   ${
                     dtTest
-                      ? `<tr><td>Decision Tree Baseline</td><td>${(dtTest.accuracy * 100).toFixed(2)}%</td><td>${(dtTest.macro_precision * 100).toFixed(2)}%</td><td>${(dtTest.macro_recall * 100).toFixed(2)}%</td><td>${(dtTest.macro_f1 * 100).toFixed(2)}%</td><td>${(dtTest.critical_recall * 100).toFixed(2)}%</td></tr>`
+                      ? `<tr><td>Decision Tree Baseline</td><td class="tabular-nums">${(dtTest.accuracy * 100).toFixed(2)}%</td><td class="tabular-nums">${(dtTest.macro_precision * 100).toFixed(2)}%</td><td class="tabular-nums">${(dtTest.macro_recall * 100).toFixed(2)}%</td><td class="tabular-nums">${(dtTest.macro_f1 * 100).toFixed(2)}%</td><td class="tabular-nums">${(dtTest.critical_recall * 100).toFixed(2)}%</td></tr>`
                       : ''
                   }
                 </tbody>
@@ -976,17 +1430,16 @@ async function renderReportsAndAiStage(stage, refreshGlobalKpis) {
           : '<div class="notice-banner notice-warn">ML service is offline — Rule-Based Fallback active.</div>'
       }
 
-      <div class="notice-banner notice-warn" style="margin-top:10px;">
+      <div class="notice-banner notice-warn" style="margin-top:12px;">
         <strong>Limitation:</strong> Synthetic-data accuracy does not establish real-world municipal accuracy. Mandatory safety rules always review critical hazards independently of the ML score.
       </div>
     </div>
 
-    <!-- Advanced Tools cleanly tucked inside expandable sections -->
     <div class="card">
-      <h3 style="margin:0 0 8px;font-size:16px;">Advanced Tools & Accountability</h3>
+      <h3 style="margin:0 0 10px;font-size:16px;">Interactive Explainability & Spatial Tools</h3>
 
-      <details style="margin-bottom:10px;">
-        <summary style="cursor:pointer;color:var(--accent-cyan);font-weight:600;">What-If Simulator ("Why Clinic Before Market Pothole?")</summary>
+      <details style="margin-bottom:12px;" ${focusWhatIf ? 'open' : ''}>
+        <summary style="cursor:pointer;color:var(--accent-hover);font-weight:600;">What-If Simulator ("Why Clinic Before Market Pothole?")</summary>
         <div style="margin-top:10px;">
           <div class="field-group">
             <label>Test condition for Flooded Clinic Entrance (INC-2026-002 vs 12-report Pothole INC-2026-001)</label>
@@ -1002,18 +1455,18 @@ async function renderReportsAndAiStage(stage, refreshGlobalKpis) {
         </div>
       </details>
 
-      <details style="margin-bottom:10px;">
-        <summary style="cursor:pointer;color:var(--accent-cyan);font-weight:600;">Active Reminders & Accountability Alerts (${remData.reminders.length} reminders, ${acc.alerts.length} alerts)</summary>
+      <details style="margin-bottom:12px;">
+        <summary style="cursor:pointer;color:var(--accent-hover);font-weight:600;">Active Reminders & Accountability Alerts (${remData.reminders.length} reminders, ${acc.alerts.length} alerts)</summary>
         <div style="margin-top:8px;display:flex;flex-direction:column;gap:6px;">
           ${remData.reminders
             .slice(0, 6)
-            .map((r) => `<div style="padding:6px 10px;background:var(--bg-navy);border-radius:4px;font-size:12px;"><strong>${escapeHtml(r.title)}</strong> — ${escapeHtml(r.detail)}</div>`)
+            .map((r) => `<div style="padding:8px 12px;background:var(--surface-secondary);border-radius:6px;font-size:12.5px;"><strong>${escapeHtml(r.title)}</strong> — ${escapeHtml(r.detail)}</div>`)
             .join('')}
         </div>
       </details>
 
       <details>
-        <summary style="cursor:pointer;color:var(--accent-cyan);font-weight:600;">DBSCAN Location Clusters (Hotspot Finder)</summary>
+        <summary style="cursor:pointer;color:var(--accent-hover);font-weight:600;">DBSCAN Location Clusters (Hotspot Finder)</summary>
         <div style="margin-top:8px;">
           <button class="btn btn-sm btn-primary" id="btnRunDbscanSimple">Find Nearby Road Clusters</button>
           <div id="dbscanSimpleOut" style="margin-top:8px;font-size:12.5px;"></div>
@@ -1022,39 +1475,131 @@ async function renderReportsAndAiStage(stage, refreshGlobalKpis) {
     </div>
   `;
 
-  document.getElementById('btnRunModelTest').onclick = async () => {
-    const box = document.getElementById('modelTestResultBox');
-    box.textContent = 'Running live inference test...';
-    const res = await apiFetch('/api/priority/model-test', { method: 'POST', body: '{}' });
-    box.innerHTML = `<strong>Test Output: ${escapeHtml(res.predictedClass)}</strong> (${res.latencyMs}ms, ${escapeHtml(res.modelVersion)}, ${res.isFallbackMode ? 'Rule Fallback' : 'Live Random Forest + SHAP'})`;
-  };
+  const testBtn = document.getElementById('btnRunModelTest');
+  if (testBtn) {
+    testBtn.onclick = async () => {
+      const box = document.getElementById('modelTestResultBox');
+      if (box) box.textContent = 'Running live inference test...';
+      const res = await apiFetch('/api/priority/model-test', { method: 'POST', body: '{}' });
+      const freshBox = document.getElementById('modelTestResultBox');
+      if (freshBox) {
+        freshBox.innerHTML = `<strong>Test Output: ${escapeHtml(res.predictedClass)}</strong> (${res.latencyMs}ms, ${escapeHtml(res.modelVersion)}, ${res.isFallbackMode ? 'Rule Fallback' : 'Live Random Forest + SHAP'})`;
+      }
+    };
+  }
 
   const runSim = async () => {
+    const condEl = document.getElementById('whatIfCondition');
+    if (!condEl) return;
     const sim = await apiFetch('/api/priority/what-if', {
       method: 'POST',
       body: JSON.stringify({
         incidentACode: 'INC-2026-001',
         incidentBCode: 'INC-2026-002',
-        conditionKey: document.getElementById('whatIfCondition').value,
+        conditionKey: condEl.value,
       }),
     });
-    document.getElementById('whatIfOutput').innerHTML = `
-      <div class="notice-banner">
-        <strong>Market Pothole (12 reports):</strong> ${escapeHtml(sim.incidentA.finalPriority)} (${sim.incidentA.rankScore}) |
-        <strong>Clinic Entrance (1 report):</strong> ${escapeHtml(sim.incidentBPrevious.finalPriority)} &rarr; <strong>${escapeHtml(sim.incidentBSimulated.finalPriority)}</strong> (${sim.incidentBSimulated.rankScore})<br/>
-        <em>Read-only simulation — database records unchanged.</em>
-      </div>`;
+    const outEl = document.getElementById('whatIfOutput');
+    if (outEl) {
+      outEl.innerHTML = `
+        <div class="notice-banner">
+          <strong>Market Pothole (12 reports):</strong> ${escapeHtml(sim.incidentA.finalPriority)} (${sim.incidentA.rankScore}) |
+          <strong>Clinic Entrance (1 report):</strong> ${escapeHtml(sim.incidentBPrevious.finalPriority)} &rarr; <strong>${escapeHtml(sim.incidentBSimulated.finalPriority)}</strong> (${sim.incidentBSimulated.rankScore})<br/>
+          <em>Read-only simulation — database records unchanged.</em>
+        </div>`;
+    }
   };
-  document.getElementById('whatIfCondition').onchange = runSim;
+  const condSelect = document.getElementById('whatIfCondition');
+  if (condSelect) condSelect.onchange = runSim;
   await runSim();
 
-  document.getElementById('btnRunDbscanSimple').onclick = async () => {
-    const res = await apiFetch('/api/spatial/dbscan', {
-      method: 'POST',
-      body: JSON.stringify({ categories: ['roads'], epsKm: 0.4, minSamples: 3 }),
-    });
-    document.getElementById('dbscanSimpleOut').innerHTML = res.sufficient_data
-      ? res.clusters.map((c) => `Cluster #${c.cluster_id}: ${c.incident_count} nearby road incidents (${escapeHtml(c.incident_codes.join(', '))})`).join('<br/>')
-      : escapeHtml(res.message);
-  };
+  const dbscanBtn = document.getElementById('btnRunDbscanSimple');
+  if (dbscanBtn) {
+    dbscanBtn.onclick = async () => {
+      const res = await apiFetch('/api/spatial/dbscan', {
+        method: 'POST',
+        body: JSON.stringify({ categories: ['roads'], epsKm: 0.4, minSamples: 3 }),
+      });
+      const outEl = document.getElementById('dbscanSimpleOut');
+      if (outEl) {
+        outEl.innerHTML = res.sufficient_data
+          ? res.clusters.map((c) => `Cluster #${c.cluster_id}: ${c.incident_count} nearby road incidents (${escapeHtml(c.incident_codes.join(', '))})`).join('<br/>')
+          : escapeHtml(res.message);
+      }
+    };
+  }
+}
+
+async function renderAuditHistoryStage(stage) {
+  const [logsRes, accRes] = await Promise.all([
+    apiFetch('/api/audit/logs'),
+    apiFetch('/api/audit/accountability'),
+  ]);
+  const logs = logsRes.logs || [];
+  const alerts = accRes.alerts || [];
+
+  stage.innerHTML = `
+    <div class="card">
+      <h2 style="margin:0 0 8px;font-size:18px;">Accountability & Audit History</h2>
+      <p style="font-size:13px;color:var(--text-secondary);margin:0 0 12px;">
+        Every priority override, assignment, verification, and merge decision is permanently logged for civic transparency.
+      </p>
+      ${
+        alerts.length
+          ? `<div class="notice-banner notice-warn" style="margin-bottom:12px;">
+              <strong>Accountability Alerts (${alerts.length}):</strong> ${alerts.map((a) => escapeHtml(a.message || a.title || '')).join(' • ')}
+            </div>`
+          : ''
+      }
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>When</th><th>Actor</th><th>Action</th><th>Details / Justification</th></tr></thead>
+          <tbody>
+            ${
+              logs.length
+                ? logs
+                    .slice(0, 40)
+                    .map(
+                      (l) => `
+                    <tr>
+                      <td>${formatDate(l.created_at)}</td>
+                      <td>${escapeHtml(l.actor_name || l.actor_role || 'System')}</td>
+                      <td><span class="badge badge-info">${escapeHtml(l.action_type)}</span></td>
+                      <td>${escapeHtml(l.justification || l.details_json || 'Recorded')}</td>
+                    </tr>`
+                    )
+                    .join('')
+                : '<tr><td colspan="4" style="color:var(--text-muted);">No audit entries recorded yet.</td></tr>'
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+async function renderRemindersStage(stage) {
+  const remData = await apiFetch('/api/reminders');
+  const reminders = remData.reminders || [];
+
+  stage.innerHTML = `
+    <div class="card">
+      <h2 style="margin:0 0 8px;font-size:18px;">Action Reminders (${reminders.length})</h2>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        ${
+          reminders.length
+            ? reminders
+                .map(
+                  (r) => `
+                <div class="card" style="background:var(--surface-secondary);padding:12px 14px;">
+                  <strong>${escapeHtml(r.title)}</strong>
+                  <div style="font-size:12.5px;color:var(--text-secondary);margin-top:3px;">${escapeHtml(r.detail)}</div>
+                </div>`
+                )
+                .join('')
+            : '<div class="notice-banner">No overdue action reminders.</div>'
+        }
+      </div>
+    </div>
+  `;
 }

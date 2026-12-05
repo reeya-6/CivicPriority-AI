@@ -74,6 +74,7 @@ function createApp() {
       mapProvider: config.maps.provider,
       googleMapsEnabled: Boolean(config.maps.googleMapsApiKey),
       googleMapsApiKey: config.maps.googleMapsApiKey || null,
+      googleMapsMapId: config.maps.googleMapsMapId || 'DEMO_MAP_ID',
     });
   });
 

@@ -28,6 +28,7 @@ const config = {
   maps: {
     provider: process.env.MAP_PROVIDER || 'schematic',
     googleMapsApiKey: process.env.GOOGLE_MAPS_API_KEY || '',
+    googleMapsMapId: process.env.GOOGLE_MAPS_MAP_ID || 'DEMO_MAP_ID',
   },
   reminders: {
     overdueDaysThreshold: Number(process.env.REMINDER_OVERDUE_DAYS || 1),

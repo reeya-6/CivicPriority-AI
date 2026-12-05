@@ -51,32 +51,41 @@ export function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
-export function priorityBadge(priority) {
+export function priorityLabelText(priority, status) {
+  if (status === 'verified_resolved') return 'Resolved';
   const p = String(priority || 'Medium');
+  if (p === 'Critical') return 'Urgent (Critical)';
+  if (p === 'Insufficient Data' || p === 'Manual Review') return p;
+  return p;
+}
+
+export function priorityBadge(priority, status = null) {
+  const p = status === 'verified_resolved' ? 'Resolved' : String(priority || 'Medium');
   const clsMap = {
     Critical: 'badge-critical',
     High: 'badge-high',
     Medium: 'badge-medium',
     Low: 'badge-low',
     'Manual Review': 'badge-info',
+    'Insufficient Data': 'badge-warn',
     Resolved: 'badge-resolved',
   };
-  return `<span class="badge ${clsMap[p] || 'badge-info'}">${escapeHtml(p)}</span>`;
+  return `<span class="badge ${clsMap[p] || 'badge-info'}">${escapeHtml(priorityLabelText(p, status))}</span>`;
 }
 
 export function priorityColorHex(priority, status) {
-  if (status === 'verified_resolved') return '#64748b';
+  if (status === 'verified_resolved') return '#64748B';
   switch (priority) {
     case 'Critical':
-      return '#ef4444';
+      return '#DC2626';
     case 'High':
-      return '#f97316';
+      return '#EA580C';
     case 'Medium':
-      return '#eab308';
+      return '#CA8A04';
     case 'Low':
-      return '#22c55e';
+      return '#16803D';
     default:
-      return '#38bdf8';
+      return '#0284C7';
   }
 }
 
@@ -96,4 +105,69 @@ export function openModal(htmlContent) {
 
 export function closeModal() {
   document.getElementById('modalBackdrop').classList.add('hidden');
+}
+
+let drawerReturnFocusEl = null;
+
+export function openCaseDrawer(htmlContent, triggerEl = null) {
+  const backdrop = document.getElementById('caseDrawerBackdrop');
+  const drawer = document.getElementById('caseDrawer');
+  if (!backdrop || !drawer) return;
+  drawerReturnFocusEl = triggerEl || document.activeElement;
+  drawer.innerHTML = htmlContent;
+  backdrop.classList.remove('hidden');
+  drawer.classList.remove('hidden');
+  requestAnimationFrame(() => {
+    backdrop.classList.add('open');
+    drawer.classList.add('open');
+    const closeBtn = drawer.querySelector('[data-close-drawer]') || drawer;
+    if (closeBtn && typeof closeBtn.focus === 'function') {
+      closeBtn.focus({ preventScroll: true });
+    }
+  });
+}
+
+export function closeCaseDrawer() {
+  const backdrop = document.getElementById('caseDrawerBackdrop');
+  const drawer = document.getElementById('caseDrawer');
+  if (!backdrop || !drawer) return;
+  backdrop.classList.remove('open');
+  drawer.classList.remove('open');
+  setTimeout(() => {
+    if (!drawer.classList.contains('open')) {
+      backdrop.classList.add('hidden');
+      drawer.classList.add('hidden');
+    }
+  }, 300);
+  if (drawerReturnFocusEl && typeof drawerReturnFocusEl.focus === 'function') {
+    drawerReturnFocusEl.focus({ preventScroll: true });
+    drawerReturnFocusEl = null;
+  }
+}
+
+export function animateCounter(el, targetValue) {
+  if (!el) return;
+  const num = Number(targetValue);
+  if (!Number.isFinite(num)) {
+    el.textContent = targetValue ?? '--';
+    return;
+  }
+  const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduced || num === 0) {
+    el.textContent = String(num);
+    return;
+  }
+  const start = performance.now();
+  const duration = 420;
+  function tick(now) {
+    const progress = Math.min(1, (now - start) / duration);
+    const eased = 1 - Math.pow(1 - progress, 3);
+    el.textContent = String(Math.round(num * eased));
+    if (progress < 1) {
+      requestAnimationFrame(tick);
+    } else {
+      el.textContent = String(num);
+    }
+  }
+  requestAnimationFrame(tick);
 }
