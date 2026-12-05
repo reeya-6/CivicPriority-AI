@@ -50,34 +50,38 @@ async function seedDatabase({ force = false } = {}) {
   const officerHash = await bcrypt.hash('DemoOfficer@123', 10);
   const workerHash = await bcrypt.hash('DemoWorker@123', 10);
 
-  return withTransaction(async (conn) => {
-    if (force && existingWards.length > 0) {
-      await conn.execute('SET FOREIGN_KEY_CHECKS = 0');
-      const tables = [
-        'audit_logs',
-        'officer_overrides',
-        'repair_records',
-        'task_assignments',
-        'priority_decisions',
-        'priority_predictions',
-        'model_versions',
-        'inspection_recommendations',
-        'inspection_records',
-        'evidence',
-        'location_verifications',
-        'incident_locations',
-        'citizen_reports',
-        'incidents',
-        'maintenance_crews',
-        'infrastructure_assets',
-        'users',
-        'wards',
-      ];
+  if (force && existingWards.length > 0) {
+    const tables = [
+      'audit_logs',
+      'officer_overrides',
+      'repair_records',
+      'task_assignments',
+      'priority_decisions',
+      'priority_predictions',
+      'model_versions',
+      'inspection_recommendations',
+      'inspection_records',
+      'evidence',
+      'location_verifications',
+      'incident_locations',
+      'citizen_reports',
+      'incidents',
+      'maintenance_crews',
+      'infrastructure_assets',
+      'users',
+      'wards',
+    ];
+    await query('SET FOREIGN_KEY_CHECKS = 0');
+    try {
       for (const t of tables) {
-        await conn.execute(`TRUNCATE TABLE ${t}`);
+        await query(`DELETE FROM ${t}`);
       }
-      await conn.execute('SET FOREIGN_KEY_CHECKS = 1');
+    } finally {
+      await query('SET FOREIGN_KEY_CHECKS = 1');
     }
+  }
+
+  return withTransaction(async (conn) => {
 
     // 1. Ward
     const [wardRes] = await conn.execute(

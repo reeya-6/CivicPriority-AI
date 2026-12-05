@@ -106,7 +106,8 @@ async function predictAndExplain({ observations, daysUnresolved = 0, includeShap
 
 async function getMlHealth({ fetchImpl = fetch } = {}) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), Math.min(2000, config.ml.timeoutMs));
+  const healthTimeoutMs = Math.min(config.isProduction ? 10000 : 2000, config.ml.timeoutMs);
+  const timer = setTimeout(() => controller.abort(), healthTimeoutMs);
   try {
     const resp = await fetchImpl(`${config.ml.url}/health`, { signal: controller.signal });
     if (!resp.ok) return { online: false, status: 'error' };

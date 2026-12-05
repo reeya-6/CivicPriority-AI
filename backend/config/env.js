@@ -1,11 +1,44 @@
+const fs = require('fs');
 const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '../../.env') });
 
+function parseBool(value, defaultValue = false) {
+  if (value === undefined || value === null || String(value).trim() === '') {
+    return defaultValue;
+  }
+  return ['1', 'true', 'yes', 'on'].includes(String(value).trim().toLowerCase());
+}
+
+const nodeEnv = (process.env.NODE_ENV || 'development').trim();
+const isRender = parseBool(process.env.RENDER, false);
+const isProduction = nodeEnv === 'production' || isRender;
+
+// Never run embedded mysql-memory-server when deployed on Render
+const requestedEmbedded = parseBool(process.env.USE_EMBEDDED_MYSQL, false);
+const useEmbedded = isRender ? false : requestedEmbedded;
+
+// Enable TLS with certificate verification when DB_SSL=true (or by default on Render)
+const dbSslEnabled = parseBool(process.env.DB_SSL, isRender);
+const rawSslCa = (process.env.DB_SSL_CA || '').trim();
+let dbSslCa = null;
+if (rawSslCa) {
+  dbSslCa = rawSslCa.includes('BEGIN CERTIFICATE')
+    ? rawSslCa.replace(/\\n/g, '\n')
+    : fs.readFileSync(path.resolve(rawSslCa), 'utf8');
+}
+
 const config = {
-  nodeEnv: process.env.NODE_ENV || 'development',
+  nodeEnv,
+  isRender,
+  isProduction,
+  trustProxy: parseBool(process.env.TRUST_PROXY, isProduction),
   port: Number(process.env.PORT || 3000),
-  host: process.env.HOST || '127.0.0.1',
+  host:
+    isRender && (!process.env.HOST || process.env.HOST === '127.0.0.1')
+      ? '0.0.0.0'
+      : process.env.HOST || (isProduction ? '0.0.0.0' : '127.0.0.1'),
   sessionSecret: process.env.SESSION_SECRET || 'civicpriority-dev-session-secret-change-me',
+  sessionCookieSecure: parseBool(process.env.SESSION_COOKIE_SECURE, isProduction),
   internalMlApiKey: process.env.INTERNAL_ML_API_KEY || 'civicpriority-internal-ml-key-dev',
   db: {
     host: process.env.DB_HOST || '127.0.0.1',
@@ -13,11 +46,13 @@ const config = {
     user: process.env.DB_USER || 'root',
     password: process.env.DB_PASSWORD || '',
     database: process.env.DB_NAME || 'civicpriority_ai',
-    useEmbedded: String(process.env.USE_EMBEDDED_MYSQL || 'false').toLowerCase() === 'true',
+    useEmbedded,
+    ssl: dbSslEnabled,
+    sslCa: dbSslCa,
   },
   ml: {
-    url: process.env.ML_SERVICE_URL || 'http://127.0.0.1:8001',
-    timeoutMs: Number(process.env.ML_TIMEOUT_MS || 4000),
+    url: (process.env.ML_SERVICE_URL || 'http://127.0.0.1:8001').replace(/\/+$/, ''),
+    timeoutMs: Number(process.env.ML_TIMEOUT_MS || (isProduction ? 20000 : 4000)),
   },
   geocoding: {
     endpoint: process.env.GEOCODING_ENDPOINT || 'https://nominatim.openstreetmap.org',

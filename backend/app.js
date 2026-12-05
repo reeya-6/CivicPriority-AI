@@ -25,6 +25,10 @@ const civicAssistRoutes = require('./modules/chatbot/civicAssistRoutes');
 function createApp() {
   const app = express();
 
+  if (config.trustProxy) {
+    app.set('trust proxy', 1);
+  }
+
   // Ensure upload directories exist
   fs.mkdirSync(config.paths.uploadsRaw, { recursive: true });
   fs.mkdirSync(config.paths.uploadsPublic, { recursive: true });
@@ -46,10 +50,11 @@ function createApp() {
       secret: config.sessionSecret,
       resave: false,
       saveUninitialized: false,
+      proxy: config.trustProxy,
       cookie: {
         httpOnly: true,
         sameSite: 'lax',
-        secure: config.nodeEnv === 'production',
+        secure: config.sessionCookieSecure,
         maxAge: 8 * 60 * 60 * 1000, // 8 hours
       },
     })

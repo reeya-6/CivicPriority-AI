@@ -1,5 +1,6 @@
 const express = require('express');
 const bcrypt = require('bcrypt');
+const config = require('../../config/env');
 const { query } = require('../../config/db');
 const { ensureCsrfToken } = require('../../middleware/csrf');
 const { requireAuth } = require('../../middleware/auth');
@@ -159,7 +160,11 @@ router.post('/logout', requireAuth, (req, res) => {
     if (err) {
       return res.status(500).json({ error: 'Logout failed.' });
     }
-    res.clearCookie('civicpriority.sid');
+    res.clearCookie('civicpriority.sid', {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: config.sessionCookieSecure,
+    });
     logAudit({
       actorUserId: actor.id,
       actorRole: actor.role,

@@ -25,6 +25,34 @@ async function startEmbeddedMysqlIfNeeded() {
   return embeddedServer;
 }
 
+function buildSslOptions(dbCfg = config.db) {
+  if (!dbCfg.ssl || dbCfg.useEmbedded) {
+    return undefined;
+  }
+  const sslOpts = {
+    minVersion: 'TLSv1.2',
+    rejectUnauthorized: true,
+  };
+  if (dbCfg.sslCa) {
+    sslOpts.ca = dbCfg.sslCa;
+  }
+  return sslOpts;
+}
+
+function buildMysqlOptions(connCfg, overrides = {}) {
+  const opts = {
+    host: connCfg.host,
+    port: connCfg.port,
+    user: connCfg.user,
+    password: connCfg.password,
+    ...overrides,
+  };
+  if (connCfg.ssl) {
+    opts.ssl = connCfg.ssl;
+  }
+  return opts;
+}
+
 async function getConnectionConfig() {
   if (activeConnectionConfig) {
     return activeConnectionConfig;
@@ -46,6 +74,7 @@ async function getConnectionConfig() {
     user: config.db.user,
     password: config.db.password,
     database: config.db.database,
+    ssl: buildSslOptions(),
   };
   return activeConnectionConfig;
 }
@@ -55,13 +84,20 @@ async function ensureDatabaseExists() {
   if (config.db.useEmbedded) {
     return;
   }
-  const adminConn = await mysql.createConnection({
-    host: connCfg.host,
-    port: connCfg.port,
-    user: connCfg.user,
-    password: connCfg.password,
-    multipleStatements: true,
-  });
+  try {
+    const directConn = await mysql.createConnection(
+      buildMysqlOptions(connCfg, { database: connCfg.database })
+    );
+    await directConn.end();
+    return;
+  } catch (err) {
+    if (!err || err.code !== 'ER_BAD_DB_ERROR') {
+      throw err;
+    }
+  }
+  const adminConn = await mysql.createConnection(
+    buildMysqlOptions(connCfg, { multipleStatements: true })
+  );
   try {
     await adminConn.query(
       `CREATE DATABASE IF NOT EXISTS \`${connCfg.database.replace(/`/g, '')}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`
@@ -77,19 +113,19 @@ async function getPool() {
   }
   await ensureDatabaseExists();
   const connCfg = await getConnectionConfig();
-  pool = mysql.createPool({
-    host: connCfg.host,
-    port: connCfg.port,
-    user: connCfg.user,
-    password: connCfg.password,
-    database: connCfg.database,
-    waitForConnections: true,
-    connectionLimit: 12,
-    queueLimit: 0,
-    multipleStatements: false,
-    decimalNumbers: true,
-    timezone: 'Z',
-  });
+  pool = mysql.createPool(
+    buildMysqlOptions(connCfg, {
+      database: connCfg.database,
+      waitForConnections: true,
+      connectionLimit: 12,
+      queueLimit: 0,
+      multipleStatements: false,
+      decimalNumbers: true,
+      timezone: 'Z',
+      enableKeepAlive: true,
+      keepAliveInitialDelay: 10000,
+    })
+  );
   return pool;
 }
 
@@ -120,14 +156,12 @@ async function applySchema() {
   const rawSql = fs.readFileSync(schemaPath, 'utf8');
   await ensureDatabaseExists();
   const connCfg = await getConnectionConfig();
-  const conn = await mysql.createConnection({
-    host: connCfg.host,
-    port: connCfg.port,
-    user: connCfg.user,
-    password: connCfg.password,
-    database: connCfg.database,
-    multipleStatements: true,
-  });
+  const conn = await mysql.createConnection(
+    buildMysqlOptions(connCfg, {
+      database: connCfg.database,
+      multipleStatements: true,
+    })
+  );
   try {
     await conn.query(rawSql);
     // Backward-compatible migration: ensure client_draft_id column exists on pre-existing DBs
@@ -138,7 +172,10 @@ async function applySchema() {
     );
     if (cols.length === 0) {
       await conn.query(
-        `ALTER TABLE incidents ADD COLUMN client_draft_id VARCHAR(80) NULL UNIQUE AFTER is_fictional_demo`
+        `ALTER TABLE incidents ADD COLUMN client_draft_id VARCHAR(80) NULL AFTER is_fictional_demo`
+      );
+      await conn.query(
+        `ALTER TABLE incidents ADD UNIQUE KEY uniq_incidents_client_draft_id (client_draft_id)`
       );
     }
   } finally {
@@ -174,5 +211,7 @@ module.exports = {
   applySchema,
   closeDb,
   getConnectionConfig,
+  buildSslOptions,
+  buildMysqlOptions,
   setExternalTestPool,
 };
