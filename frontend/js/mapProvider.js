@@ -1,3 +1,5 @@
+import { t } from './i18n.js';
+
 // Official Google Maps JavaScript API loader + Leaflet Demonstration Ward fallback + Google Maps URL helpers
 
 let publicConfigCache = null;
@@ -73,12 +75,12 @@ export function renderGoogleMapsButtons(lat, lng, isUncertain = false) {
   const searchUrl = buildGoogleMapsSearchUrl(lat, lng);
   const dirUrl = buildGoogleMapsDirectionsUrl(lat, lng);
   if (!searchUrl || !dirUrl) {
-    return `<span style="font-size:12px;color:var(--text-muted);">Coordinates unavailable — verify landmark on site</span>`;
+    return `<span style="font-size:12px;color:var(--text-muted);">${t('gmaps_no_coords')}</span>`;
   }
-  const openLabel = isUncertain ? 'View Approximate Area in Google Maps' : 'Open in Google Maps';
+  const openLabel = isUncertain ? t('gmaps_open_approx') : t('gmaps_open');
   return `
     <a class="btn btn-sm" href="${searchUrl}" target="_blank" rel="noopener noreferrer">${openLabel}</a>
-    ${!isUncertain ? `<a class="btn btn-sm" href="${dirUrl}" target="_blank" rel="noopener noreferrer">Get Directions</a>` : ''}
+    ${!isUncertain ? `<a class="btn btn-sm" href="${dirUrl}" target="_blank" rel="noopener noreferrer">${t('gmaps_directions')}</a>` : ''}
   `;
 }
 

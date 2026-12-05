@@ -1,3 +1,5 @@
+import { priorityLabel } from './i18n.js';
+
 let cachedCsrfToken = null;
 
 export function setCsrfToken(token) {
@@ -52,11 +54,7 @@ export function escapeHtml(str) {
 }
 
 export function priorityLabelText(priority, status) {
-  if (status === 'verified_resolved') return 'Resolved';
-  const p = String(priority || 'Medium');
-  if (p === 'Critical') return 'Urgent (Critical)';
-  if (p === 'Insufficient Data' || p === 'Manual Review') return p;
-  return p;
+  return priorityLabel(priority, status);
 }
 
 export function priorityBadge(priority, status = null) {

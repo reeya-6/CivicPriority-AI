@@ -12,6 +12,7 @@ import {
 } from './api.js';
 import { createWardMap, renderGoogleMapsButtons } from './mapProvider.js';
 import { updateMapStatusBadge } from './app.js';
+import { t, categoryLabel, statusLabel, applyStaticTranslations, onLangChange } from './i18n.js';
 
 let activeSection = 'dashboard';
 let selectedIncidentId = null;
@@ -29,20 +30,20 @@ let cachedData = {
 };
 
 const NAV_ITEMS = [
-  { id: 'dashboard', label: 'Overview', icon: 'LayoutDashboard' },
-  { id: 'complaints', label: 'Complaints', icon: 'Inbox' },
-  { id: 'map', label: 'Incident Map', icon: 'MapPin' },
-  { id: 'preventive', label: 'Preventive Inspections', icon: 'ShieldAlert' },
-  { id: 'assets', label: 'Asset Registry', icon: 'Building2' },
-  { id: 'workers', label: 'Workers', icon: 'HardHat' },
-  { id: 'reports', label: 'AI & Reports', icon: 'BarChart3' },
+  { id: 'dashboard', labelKey: 'nav_overview', icon: 'LayoutDashboard' },
+  { id: 'complaints', labelKey: 'nav_complaints', icon: 'Inbox' },
+  { id: 'map', labelKey: 'nav_map', icon: 'MapPin' },
+  { id: 'preventive', labelKey: 'nav_preventive', icon: 'ShieldAlert' },
+  { id: 'assets', labelKey: 'nav_assets', icon: 'Building2' },
+  { id: 'workers', labelKey: 'nav_workers', icon: 'HardHat' },
+  { id: 'reports', labelKey: 'nav_reports', icon: 'BarChart3' },
 ];
 
 const SECONDARY_ITEMS = [
-  { id: 'budget', label: 'Budget Planning', icon: 'Wallet' },
-  { id: 'audit', label: 'Audit History', icon: 'History' },
-  { id: 'whatif', label: 'What-If Simulator', icon: 'SlidersHorizontal' },
-  { id: 'reminders', label: 'Reminders', icon: 'Bell' },
+  { id: 'budget', labelKey: 'nav_budget', icon: 'Wallet' },
+  { id: 'audit', labelKey: 'nav_audit', icon: 'History' },
+  { id: 'whatif', labelKey: 'nav_whatif', icon: 'SlidersHorizontal' },
+  { id: 'reminders', labelKey: 'nav_reminders', icon: 'Bell' },
 ];
 
 function parseJsonSafe(v, fb) {
@@ -77,18 +78,7 @@ function priorityBorderClass(priority) {
 }
 
 function humanStatusLabel(status) {
-  const map = {
-    submitted: 'Reported',
-    triaged: 'Triaged',
-    assigned: 'Crew Assigned',
-    in_progress: 'In Progress',
-    repair_submitted: 'Awaiting Verification',
-    verified_resolved: 'Verified & Closed',
-    reopened: 'Reopened',
-    deferred: 'Deferred',
-    manual_review: 'Manual Review',
-  };
-  return map[status] || String(status || 'Open').replace(/_/g, ' ');
+  return statusLabel(status);
 }
 
 function computeBlockedOrDeferredCount(queue) {
@@ -165,15 +155,15 @@ function buildWorkflowTimelineHtml(inc) {
   const order = ['submitted', 'triaged', 'assigned', 'in_progress', 'repair_submitted', 'verified_resolved'];
   const currentIdx = Math.max(0, order.indexOf(status === 'reopened' ? 'assigned' : status));
   const stages = [
-    { key: 'submitted', title: 'Complaint Logged', detail: inc.reported_at ? formatDate(inc.reported_at) : 'Recorded in ward register' },
+    { key: 'submitted', title: t('tl_logged'), detail: inc.reported_at ? formatDate(inc.reported_at) : '—' },
     {
       key: 'triaged',
-      title: 'Priority & Safety Check',
-      detail: `${inc.final_priority || 'Medium'} (${inc.is_fallback_mode ? 'Rule-Based Fallback' : 'Random Forest + Safety Rules'})`,
+      title: t('tl_triage'),
+      detail: `${inc.final_priority || 'Medium'} (${inc.is_fallback_mode ? t('ml_fallback') : 'Random Forest + Safety Rules'})`,
     },
-    { key: 'assigned', title: 'Crew Assigned', detail: status === 'submitted' || status === 'triaged' ? 'Pending crew dispatch' : 'Field crew notified' },
-    { key: 'repair_submitted', title: 'Field Repair Submitted', detail: ['repair_submitted', 'verified_resolved'].includes(status) ? 'Before/after repair recorded' : 'Awaiting field work' },
-    { key: 'verified_resolved', title: 'Officer Verification', detail: status === 'verified_resolved' ? `Verified & closed ${inc.resolved_at ? `on ${formatDate(inc.resolved_at)}` : ''}` : 'Independent review before closing' },
+    { key: 'assigned', title: t('tl_crew'), detail: status === 'submitted' || status === 'triaged' ? statusLabel('under_review') : statusLabel('assigned') },
+    { key: 'repair_submitted', title: t('tl_repair'), detail: ['repair_submitted', 'verified_resolved'].includes(status) ? statusLabel('repair_submitted') : '—' },
+    { key: 'verified_resolved', title: t('tl_verify'), detail: status === 'verified_resolved' ? `${statusLabel('verified_resolved')} ${inc.resolved_at ? `(${formatDate(inc.resolved_at)})` : ''}` : statusLabel('awaiting_verification') },
   ];
 
   return `
@@ -201,28 +191,28 @@ export async function mountOfficerCommandCenter(mountEl, _user, ward, refreshGlo
   mountEl.innerHTML = `
     <div class="command-layout no-right-drawer" id="commandLayout">
       <nav class="left-nav" id="leftNav" aria-label="Officer navigation">
-        <div class="nav-section-title">Command Workspace</div>
+        <div class="nav-section-title" data-i18n="nav_section_cmd">Command Workspace</div>
         ${NAV_ITEMS.map(
           (n) => `
-          <button class="nav-item ${n.id === activeSection ? 'active' : ''}" data-nav="${n.id}" data-tooltip="${escapeHtml(n.label)}">
+          <button class="nav-item ${n.id === activeSection ? 'active' : ''}" data-nav="${n.id}" data-i18n-title="${n.labelKey}">
             <i data-lucide="${n.icon}" style="width:17px;height:17px;flex-shrink:0;"></i>
-            <span class="nav-label">${escapeHtml(n.label)}</span>
+            <span class="nav-label" data-i18n="${n.labelKey}">${escapeHtml(t(n.labelKey))}</span>
           </button>`
         ).join('')}
 
         <div class="nav-divider"></div>
 
         <details id="navSecondaryGroup">
-          <summary class="nav-item" style="list-style:none;" data-tooltip="More Tools">
+          <summary class="nav-item" style="list-style:none;" data-i18n-title="nav_more_tools">
             <i data-lucide="FolderKanban" style="width:17px;height:17px;flex-shrink:0;"></i>
-            <span class="nav-label">Planning & Audit Tools</span>
+            <span class="nav-label" data-i18n="nav_more_tools">Planning & Audit Tools</span>
           </summary>
           <div style="display:flex;flex-direction:column;gap:3px;padding-left:6px;margin-top:4px;">
             ${SECONDARY_ITEMS.map(
               (n) => `
-              <button class="nav-item ${n.id === activeSection ? 'active' : ''}" data-nav="${n.id}" data-tooltip="${escapeHtml(n.label)}">
+              <button class="nav-item ${n.id === activeSection ? 'active' : ''}" data-nav="${n.id}" data-i18n-title="${n.labelKey}">
                 <i data-lucide="${n.icon}" style="width:16px;height:16px;flex-shrink:0;"></i>
-                <span class="nav-label">${escapeHtml(n.label)}</span>
+                <span class="nav-label" data-i18n="${n.labelKey}">${escapeHtml(t(n.labelKey))}</span>
               </button>`
             ).join('')}
           </div>
@@ -230,9 +220,9 @@ export async function mountOfficerCommandCenter(mountEl, _user, ward, refreshGlo
 
         <div style="margin-top:auto;display:flex;flex-direction:column;gap:4px;">
           <div class="nav-divider"></div>
-          <a class="nav-item" href="/index.html" data-tooltip="Back to Landing Page">
+          <a class="nav-item" href="/index.html" data-i18n-title="btn_home">
             <i data-lucide="Home" style="width:17px;height:17px;flex-shrink:0;"></i>
-            <span class="nav-label">Home</span>
+            <span class="nav-label" data-i18n="btn_home">Home</span>
           </a>
         </div>
       </nav>
@@ -248,6 +238,7 @@ export async function mountOfficerCommandCenter(mountEl, _user, ward, refreshGlo
   `;
 
   renderLucideIcons();
+  applyStaticTranslations(mountEl);
 
   mountEl.querySelectorAll('[data-nav]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -262,6 +253,16 @@ export async function mountOfficerCommandCenter(mountEl, _user, ward, refreshGlo
 
   await refreshAllData(refreshGlobalKpis);
   await renderActiveSection(refreshGlobalKpis);
+
+  onLangChange(async () => {
+    if (!document.getElementById('officerCenterStage')) return;
+    applyStaticTranslations(mountEl);
+    await renderActiveSection(refreshGlobalKpis);
+    const drawerOpen = document.getElementById('caseDrawer')?.classList.contains('open');
+    if (drawerOpen && selectedIncidentId) {
+      await inspectIncident(selectedIncidentId, { openDrawer: true });
+    }
+  });
 }
 
 async function refreshAllData(refreshGlobalKpis) {
@@ -323,25 +324,25 @@ export async function inspectIncident(incidentId, { openDrawer = false, triggerE
           <div style="font-family:var(--font-mono);font-size:12px;color:var(--accent-hover);font-weight:600;">${escapeHtml(inc.incident_code)}</div>
           <h3 style="margin:3px 0 4px;font-size:16.5px;line-height:1.3;">${escapeHtml(inc.title)}</h3>
           <div style="font-size:12px;color:var(--text-secondary);">
-            ${escapeHtml(inc.landmark || inc.nearby_address || 'Ward 42 Demo')} • Status: <strong>${escapeHtml(humanStatusLabel(inc.status))}</strong>
+            ${escapeHtml(inc.landmark || inc.nearby_address || 'Ward 42 Demo')} • ${escapeHtml(t('th_status'))}: <strong>${escapeHtml(humanStatusLabel(inc.status))}</strong>
           </div>
         </div>
         ${priorityBadge(displayPriority, inc.status)}
       </div>
 
       <div class="card" style="background:var(--surface-secondary);padding:14px;margin-bottom:12px;border-left:4px solid ${priorityColorHex(displayPriority, inc.status)};">
-        <div style="font-size:13px;font-weight:700;color:var(--primary);margin-bottom:6px;">Why this rank?</div>
+        <div style="font-size:13px;font-weight:700;color:var(--primary);margin-bottom:6px;">${escapeHtml(t('why_this_rank'))}</div>
         <ul style="margin:0 0 10px 18px;padding:0;font-size:13px;color:var(--text-primary);">
           ${reasons.map((r) => `<li style="margin-bottom:5px;">${escapeHtml(r)}</li>`).join('')}
         </ul>
         <div style="font-size:12.5px;padding-top:8px;border-top:1px solid var(--border);color:var(--text-primary);">
-          <strong>Recommended Next Action:</strong> ${escapeHtml(inc.recommended_action || 'Inspect and repair.')}
+          <strong>${escapeHtml(t('lbl_rec_next_action'))}</strong> ${escapeHtml(inc.recommended_action || 'Inspect and repair.')}
         </div>
       </div>
 
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
-        <button class="btn btn-primary" style="flex:1;" id="btnAssignThisIncident">Assign Worker</button>
-        <button class="btn" id="btnOpenCaseDrawer">Open Case Details</button>
+        <button class="btn btn-primary" style="flex:1;" id="btnAssignThisIncident">${escapeHtml(t('btn_assign_worker'))}</button>
+        <button class="btn" id="btnOpenCaseDrawer">${escapeHtml(t('btn_open_drawer'))}</button>
       </div>
 
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
@@ -349,18 +350,18 @@ export async function inspectIncident(incidentId, { openDrawer = false, triggerE
       </div>
 
       <details style="font-size:12.5px;border-top:1px solid var(--border);padding-top:10px;">
-        <summary style="cursor:pointer;color:var(--accent-hover);font-weight:600;">Technical AI Explanation (SHAP & Decision Trace)</summary>
+        <summary style="cursor:pointer;color:var(--accent-hover);font-weight:600;">${escapeHtml(t('lbl_tech_shap'))}</summary>
         <div style="margin-top:10px;display:flex;flex-direction:column;gap:10px;">
           <div style="font-size:12px;color:var(--text-secondary);">
-            Method: <strong>${inc.is_fallback_mode ? 'Rule-Based Fallback' : 'Random Forest + Safety Rules'}</strong> |
-            Linked Citizen Reports: ${inc.report_count} | Days Open: ${inc.days_unresolved ?? 0}
+            ${inc.is_fallback_mode ? escapeHtml(t('ml_fallback')) : 'Random Forest + Safety Rules'} |
+            Reports: ${inc.report_count} | ${inc.days_unresolved ?? 0} ${escapeHtml(t('lbl_days'))}
           </div>
           ${
             shapObj && shapObj.contributions
               ? '<canvas id="shapInspectorCanvas" height="150"></canvas>'
               : '<div style="font-size:12px;color:var(--text-muted);">SHAP explanation available when ML service is active.</div>'
           }
-          <button class="btn btn-sm" id="btnOverrideThisIncident">Override Priority (Requires Reason)</button>
+          <button class="btn btn-sm" id="btnOverrideThisIncident">${escapeHtml(t('btn_override_prio'))}</button>
           <ol style="margin:2px 0 0 16px;padding:0;font-size:11.5px;color:var(--text-secondary);">
             ${trace.map((t) => `<li style="margin-bottom:3px;"><strong>${escapeHtml(t.name)}:</strong> ${escapeHtml(t.summary)}</li>`).join('')}
           </ol>
@@ -419,35 +420,35 @@ function renderAndOpenCaseDrawer(data, reasons, displayPriority, obs, trace, tri
         </div>
         <h2 id="caseDrawerTitle" style="margin:0;font-size:18px;line-height:1.3;">${escapeHtml(inc.title)}</h2>
         <div style="font-size:12.5px;color:var(--text-secondary);margin-top:3px;">
-          ${escapeHtml(inc.landmark || inc.nearby_address || 'Ward 42 Demo')} • ${escapeHtml(inc.category)}
+          ${escapeHtml(inc.landmark || inc.nearby_address || 'Ward 42 Demo')} • ${escapeHtml(categoryLabel(inc.category))}
         </div>
       </div>
-      <button class="btn btn-sm" data-close-drawer id="btnCloseCaseDrawer" aria-label="Close Case Details">✕ Close</button>
+      <button class="btn btn-sm" data-close-drawer id="btnCloseCaseDrawer" aria-label="Close Case Details">✕ ${escapeHtml(t('btn_close'))}</button>
     </div>
 
     <div class="case-drawer-body">
       <div class="card">
-        <div style="font-size:13px;font-weight:700;margin-bottom:10px;color:var(--primary);">Progress Timeline</div>
+        <div style="font-size:13px;font-weight:700;margin-bottom:10px;color:var(--primary);">${escapeHtml(t('drawer_timeline'))}</div>
         ${buildWorkflowTimelineHtml(inc)}
       </div>
 
       <div class="card" style="border-left:4px solid ${priorityColorHex(displayPriority, inc.status)};">
-        <div style="font-size:13px;font-weight:700;margin-bottom:6px;">Why This Priority?</div>
+        <div style="font-size:13px;font-weight:700;margin-bottom:6px;">${escapeHtml(t('drawer_why'))}</div>
         <ul style="margin:0 0 10px 18px;padding:0;font-size:13px;color:var(--text-primary);">
           ${reasons.map((r) => `<li style="margin-bottom:4px;">${escapeHtml(r)}</li>`).join('')}
         </ul>
-        <div style="font-size:12.5px;"><strong>Recommended Action:</strong> ${escapeHtml(inc.recommended_action || 'Inspect and repair.')}</div>
+        <div style="font-size:12.5px;"><strong>${escapeHtml(t('drawer_rec_action'))}</strong> ${escapeHtml(inc.recommended_action || 'Inspect and repair.')}</div>
       </div>
 
       <div class="card">
-        <div style="font-size:13px;font-weight:700;margin-bottom:6px;">Problem & Location Details</div>
+        <div style="font-size:13px;font-weight:700;margin-bottom:6px;">${escapeHtml(t('drawer_problem_loc'))}</div>
         <div style="font-size:13px;color:var(--text-secondary);margin-bottom:8px;">
-          ${escapeHtml(inc.description || 'No description provided.')}
+          ${escapeHtml(inc.description || '—')}
         </div>
         <div style="font-size:12.5px;color:var(--text-secondary);margin-bottom:10px;">
-          <strong>Location Verification:</strong> ${escapeHtml(inc.evidence_status)} (${escapeHtml(inc.location_status)})<br/>
-          <strong>Road / Address:</strong> ${escapeHtml(inc.road_name || inc.nearby_address || inc.landmark || 'Not specified')}<br/>
-          <strong>Linked Reports:</strong> ${inc.report_count} • <strong>Days Open:</strong> ${inc.days_unresolved ?? 0}
+          <strong>${escapeHtml(t('th_status'))}:</strong> ${escapeHtml(inc.evidence_status)} (${escapeHtml(inc.location_status)})<br/>
+          <strong>${escapeHtml(t('lbl_location'))}</strong> ${escapeHtml(inc.road_name || inc.nearby_address || inc.landmark || 'Ward 42')}<br/>
+          <strong>Reports:</strong> ${inc.report_count} • <strong>${inc.days_unresolved ?? 0} ${escapeHtml(t('lbl_days'))}</strong>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           ${renderGoogleMapsButtons(inc.latitude, inc.longitude, inc.location_status === 'approximate_location')}
@@ -455,32 +456,32 @@ function renderAndOpenCaseDrawer(data, reasons, displayPriority, obs, trace, tri
       </div>
 
       <div class="card">
-        <div style="font-size:13px;font-weight:700;margin-bottom:6px;">Photographic Evidence (${data.evidence ? data.evidence.length : 0})</div>
+        <div style="font-size:13px;font-weight:700;margin-bottom:6px;">${escapeHtml(t('drawer_photos'))} (${data.evidence ? data.evidence.length : 0})</div>
         ${
           data.evidence && data.evidence.length > 0
             ? `<div style="display:flex;gap:8px;flex-wrap:wrap;">
                 ${data.evidence.map((ev) => `<img src="${escapeHtml(ev.public_safe_path)}" alt="Uploaded evidence photo" style="width:110px;height:82px;object-fit:cover;border-radius:8px;border:1px solid var(--border);" />`).join('')}
               </div>`
-            : `<div style="font-size:12.5px;color:var(--text-muted);">No photographs uploaded yet.</div>`
+            : `<div style="font-size:12.5px;color:var(--text-muted);">${escapeHtml(t('drawer_no_photos'))}</div>`
         }
       </div>
 
       <div class="card">
-        <div style="font-size:13px;font-weight:700;margin-bottom:6px;">Inspection Observations</div>
+        <div style="font-size:13px;font-weight:700;margin-bottom:6px;">${escapeHtml(t('drawer_obs'))}</div>
         ${
           obsEntries.length
             ? `<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;font-size:12.5px;">
                 ${obsEntries.map(([k, v]) => `<div><span style="color:var(--text-muted);">${escapeHtml(k.replace(/_/g, ' '))}:</span> <strong>${escapeHtml(String(v))}</strong></div>`).join('')}
               </div>`
-            : `<div style="font-size:12.5px;color:var(--text-muted);">No structured field observations logged yet.</div>`
+            : `<div style="font-size:12.5px;color:var(--text-muted);">${escapeHtml(t('drawer_no_obs'))}</div>`
         }
       </div>
 
       <div class="card">
-        <div style="font-size:13px;font-weight:700;margin-bottom:8px;">Worker Assignment & Decision History</div>
+        <div style="font-size:13px;font-weight:700;margin-bottom:8px;">${escapeHtml(t('drawer_assign_hist'))}</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-          <button class="btn btn-primary" id="drawerAssignBtn">Assign Worker</button>
-          <button class="btn" id="drawerOverrideBtn">Override Priority</button>
+          <button class="btn btn-primary" id="drawerAssignBtn">${escapeHtml(t('btn_assign_worker'))}</button>
+          <button class="btn" id="drawerOverrideBtn">${escapeHtml(t('drawer_override_btn'))}</button>
         </div>
         <ol style="margin:4px 0 0 18px;padding:0;font-size:12px;color:var(--text-secondary);">
           ${trace.map((t) => `<li style="margin-bottom:4px;"><strong>${escapeHtml(t.name)}:</strong> ${escapeHtml(t.summary)}</li>`).join('')}
@@ -500,27 +501,27 @@ function openAssignModal(inc) {
   const crews = cachedData.crews ? cachedData.crews.crews : [];
   const workers = cachedData.crews ? cachedData.crews.workers : [];
   openModal(`
-    <h3 style="margin-top:0;">Assign Worker — ${escapeHtml(inc.incident_code)}</h3>
+    <h3 style="margin-top:0;">${escapeHtml(t('modal_assign_title'))} — ${escapeHtml(inc.incident_code)}</h3>
     <div class="field-group">
-      <label>Maintenance Crew</label>
+      <label>${escapeHtml(t('modal_crew_lbl'))}</label>
       <select class="select" id="asCrewId">
         ${crews.map((c) => `<option value="${c.id}">${escapeHtml(c.crew_code)} — ${escapeHtml(c.name)} (${escapeHtml(c.status)})</option>`).join('')}
       </select>
     </div>
     <div class="field-group">
-      <label>Field Worker</label>
+      <label>${escapeHtml(t('modal_worker_lbl'))}</label>
       <select class="select" id="asWorkerId">
         ${workers.map((w) => `<option value="${w.id}">${escapeHtml(w.full_name)}</option>`).join('')}
       </select>
     </div>
     <div class="field-group">
-      <label>Instructions for Worker</label>
+      <label>${escapeHtml(t('modal_instr_lbl'))}</label>
       <textarea class="textarea" id="asInstr" rows="2">Inspect the location, fix the issue safely, and upload before/after photos for verification.</textarea>
     </div>
     <div id="asErr" class="notice-banner notice-danger hidden" style="margin-bottom:8px;"></div>
     <div style="display:flex;gap:8px;justify-content:flex-end;">
-      <button class="btn btn-sm" id="asCancel">Cancel</button>
-      <button class="btn btn-sm btn-primary" id="asSave">Assign Task</button>
+      <button class="btn btn-sm" id="asCancel">${escapeHtml(t('btn_cancel'))}</button>
+      <button class="btn btn-sm btn-primary" id="asSave">${escapeHtml(t('modal_assign_save'))}</button>
     </div>
   `);
   document.getElementById('asCancel').onclick = closeModal;
@@ -549,27 +550,27 @@ function openAssignModal(inc) {
 
 function openOverrideModal(inc) {
   openModal(`
-    <h3 style="margin-top:0;">Override Priority — ${escapeHtml(inc.incident_code)}</h3>
+    <h3 style="margin-top:0;">${escapeHtml(t('modal_override_title'))} — ${escapeHtml(inc.incident_code)}</h3>
     <p style="font-size:12.5px;color:var(--text-secondary);">
-      Changing a priority requires a clear written reason. Both the original and updated decisions are recorded in the audit log.
+      ${escapeHtml(t('modal_override_note'))}
     </p>
     <div class="field-group">
-      <label>New Priority</label>
+      <label>${escapeHtml(t('modal_new_prio'))}</label>
       <select class="select" id="ovPrio">
-        <option value="Critical">Critical</option>
-        <option value="High">High</option>
-        <option value="Medium">Medium</option>
-        <option value="Low">Low</option>
+        <option value="Critical">${escapeHtml(t('prio_critical'))}</option>
+        <option value="High">${escapeHtml(t('prio_high'))}</option>
+        <option value="Medium">${escapeHtml(t('prio_medium'))}</option>
+        <option value="Low">${escapeHtml(t('prio_low'))}</option>
       </select>
     </div>
     <div class="field-group">
-      <label>Reason for Override (required)</label>
+      <label>${escapeHtml(t('modal_override_reason'))}</label>
       <textarea class="textarea" id="ovJust" rows="2" required placeholder="Explain why you are changing this priority..."></textarea>
     </div>
     <div id="ovErr" class="notice-banner notice-danger hidden" style="margin-bottom:8px;"></div>
     <div style="display:flex;gap:8px;justify-content:flex-end;">
-      <button class="btn btn-sm" id="ovCancel">Cancel</button>
-      <button class="btn btn-sm btn-primary" id="ovSave">Save Override</button>
+      <button class="btn btn-sm" id="ovCancel">${escapeHtml(t('btn_cancel'))}</button>
+      <button class="btn btn-sm btn-primary" id="ovSave">${escapeHtml(t('modal_override_save'))}</button>
     </div>
   `);
   document.getElementById('ovCancel').onclick = closeModal;
@@ -643,23 +644,23 @@ async function renderDashboardHome(stage, refreshGlobalKpis) {
     <div class="summary-kpi-grid" aria-label="Ward summary metrics">
       <div class="summary-kpi-card urgent">
         <div class="summary-kpi-num" data-countup="${urgentCount}">0</div>
-        <div class="summary-kpi-label">Urgent Cases</div>
-        <div class="summary-kpi-sub">Safety-critical attention needed</div>
+        <div class="summary-kpi-label">${escapeHtml(t('kpi_urgent_cases'))}</div>
+        <div class="summary-kpi-sub">${escapeHtml(t('kpi_urgent_sub'))}</div>
       </div>
       <div class="summary-kpi-card crews">
         <div class="summary-kpi-num" data-countup="${availableCrewsCount}">0</div>
-        <div class="summary-kpi-label">Crews Available Today</div>
-        <div class="summary-kpi-sub">Ready for immediate dispatch</div>
+        <div class="summary-kpi-label">${escapeHtml(t('kpi_crews_ready'))}</div>
+        <div class="summary-kpi-sub">${escapeHtml(t('kpi_crews_sub'))}</div>
       </div>
       <div class="summary-kpi-card inspect">
         <div class="summary-kpi-num" data-countup="${inspectionsDueCount}">0</div>
-        <div class="summary-kpi-label">Assets Due for Inspection</div>
-        <div class="summary-kpi-sub">Proactive checks overdue</div>
+        <div class="summary-kpi-label">${escapeHtml(t('kpi_assets_due'))}</div>
+        <div class="summary-kpi-sub">${escapeHtml(t('kpi_assets_sub'))}</div>
       </div>
       <div class="summary-kpi-card blocked">
         <div class="summary-kpi-num" data-countup="${blockedDeferredCount}">0</div>
-        <div class="summary-kpi-label">Blocked or Deferred Cases</div>
-        <div class="summary-kpi-sub">Needs review or follow-up</div>
+        <div class="summary-kpi-label">${escapeHtml(t('kpi_blocked_cases'))}</div>
+        <div class="summary-kpi-sub">${escapeHtml(t('kpi_blocked_sub'))}</div>
       </div>
     </div>
 
@@ -669,15 +670,15 @@ async function renderDashboardHome(stage, refreshGlobalKpis) {
       <div class="card bento-col-7">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
           <div>
-            <h2 style="margin:0;font-size:18px;">Ranked Maintenance Queue (${allActive.length})</h2>
-            <div style="font-size:12.5px;color:var(--text-secondary);">Ordered by safety risk and duration — click any case to inspect reasons or assign workers.</div>
+            <h2 style="margin:0;font-size:18px;">${escapeHtml(t('queue_title'))} (${allActive.length})</h2>
+            <div style="font-size:12.5px;color:var(--text-secondary);">${escapeHtml(t('queue_sub'))}</div>
           </div>
           <div style="display:flex;align-items:center;gap:8px;">
             <div class="segmented-control" role="tablist" aria-label="Queue view mode">
-              <button class="seg-btn ${overviewViewMode === 'list' ? 'active' : ''}" id="btnOverviewList" role="tab" aria-selected="${overviewViewMode === 'list'}">List</button>
-              <button class="seg-btn ${overviewViewMode === 'map' ? 'active' : ''}" id="btnOverviewMap" role="tab" aria-selected="${overviewViewMode === 'map'}">Map</button>
+              <button class="seg-btn ${overviewViewMode === 'list' ? 'active' : ''}" id="btnOverviewList" role="tab" aria-selected="${overviewViewMode === 'list'}">${escapeHtml(t('view_list'))}</button>
+              <button class="seg-btn ${overviewViewMode === 'map' ? 'active' : ''}" id="btnOverviewMap" role="tab" aria-selected="${overviewViewMode === 'map'}">${escapeHtml(t('view_map'))}</button>
             </div>
-            <button class="btn btn-sm" id="btnRecalcDash">Refresh</button>
+            <button class="btn btn-sm" id="btnRecalcDash">${escapeHtml(t('btn_refresh'))}</button>
           </div>
         </div>
 
@@ -686,10 +687,10 @@ async function renderDashboardHome(stage, refreshGlobalKpis) {
             overviewViewMode === 'map'
               ? `<div class="map-container" id="overviewWardMap" style="height:420px;"></div>
                  <div style="font-size:12px;color:var(--text-secondary);margin-top:8px;">
-                   Shared priority colors match the queue list. Click any marker to inspect reasons.
+                   ${escapeHtml(t('queue_sub'))}
                  </div>`
               : !allActive.length
-                ? `<div class="notice-banner">All reported maintenance problems are currently resolved.</div>`
+                ? `<div class="notice-banner">${escapeHtml(t('queue_all_resolved'))}</div>`
                 : `<div class="queue-list">
                     ${allActive
                       .slice(0, 10)
@@ -704,7 +705,7 @@ async function renderDashboardHome(stage, refreshGlobalKpis) {
                               <div>
                                 <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:3px;">
                                   <span style="font-family:var(--font-mono);font-size:11.5px;color:var(--accent-hover);font-weight:600;">${escapeHtml(i.incident_code)}</span>
-                                  <span style="font-size:12px;color:var(--text-muted);">${escapeHtml(i.category)} • ${i.days_unresolved ?? 0}d open</span>
+                                  <span style="font-size:12px;color:var(--text-muted);">${escapeHtml(categoryLabel(i.category))} • ${i.days_unresolved ?? 0}${escapeHtml(t('lbl_days_open'))}</span>
                                 </div>
                                 <strong style="font-size:14.5px;color:var(--text-primary);">${escapeHtml(i.title)}</strong>
                               </div>
@@ -713,15 +714,15 @@ async function renderDashboardHome(stage, refreshGlobalKpis) {
                               </div>
                             </div>
                             <div style="font-size:12.5px;color:var(--text-secondary);">
-                              <strong>Reason:</strong> ${escapeHtml(oneReason)}
+                              <strong>${escapeHtml(t('lbl_reason'))}</strong> ${escapeHtml(oneReason)}
                             </div>
                             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding-top:4px;">
                               <span style="font-size:12px;color:var(--text-muted);">
                                 ${escapeHtml(i.landmark || i.nearby_address || 'Ward 42 Demo')} • <strong>${escapeHtml(humanStatusLabel(i.status))}</strong>
                               </span>
                               <div style="display:flex;gap:6px;">
-                                <button class="btn btn-sm" data-open-drawer="${i.id}">Details</button>
-                                <span class="btn btn-sm btn-primary">Inspect &amp; Act</span>
+                                <button class="btn btn-sm" data-open-drawer="${i.id}">${escapeHtml(t('btn_details'))}</button>
+                                <span class="btn btn-sm btn-primary">${escapeHtml(t('btn_inspect_act'))}</span>
                               </div>
                             </div>
                           </div>`;
@@ -735,21 +736,21 @@ async function renderDashboardHome(stage, refreshGlobalKpis) {
       <!-- Secondary: "Why this rank?" Panel & Preventive Highlight -->
       <div class="bento-col-5" style="display:flex;flex-direction:column;gap:16px;">
         <div class="card" id="inspectorPanel">
-          <div style="color:var(--text-muted);font-size:13px;">Select any problem to see why it is prioritized and assign a worker.</div>
+          <div style="color:var(--text-muted);font-size:13px;">${escapeHtml(t('queue_sub'))}</div>
         </div>
 
         ${
           zeroComplaint
             ? `<div class="card interactive-card" style="border-left:4px solid #7C3AED;">
                 <div style="display:flex;justify-content:space-between;align-items:start;gap:8px;margin-bottom:6px;">
-                  <span class="badge badge-proactive">0 Citizen Complaints</span>
-                  <span style="font-size:11.5px;color:var(--text-muted);">Preventive Check</span>
+                  <span class="badge badge-proactive">${escapeHtml(t('prev_highlight_badge'))}</span>
+                  <span style="font-size:11.5px;color:var(--text-muted);">${escapeHtml(t('prev_highlight_tag'))}</span>
                 </div>
                 <h3 style="margin:4px 0;font-size:16px;">${escapeHtml(zeroComplaint.name)}</h3>
                 <p style="font-size:12.5px;color:var(--text-secondary);margin:4px 0 12px;">
-                  Find problems before citizens report them. Inspection overdue by <strong>${zeroComplaint.daysOverdue} days</strong> (${escapeHtml(zeroComplaint.previous_condition)} known condition).
+                  ${escapeHtml(t('prev_highlight_desc_prefix'))} <strong>${zeroComplaint.daysOverdue} ${escapeHtml(t('lbl_days'))}</strong> (${escapeHtml(zeroComplaint.previous_condition)}).
                 </p>
-                <button class="btn btn-sm btn-navy" id="btnGoPreventive">Open Preventive Inspections</button>
+                <button class="btn btn-sm btn-navy" id="btnGoPreventive">${escapeHtml(t('prev_highlight_btn'))}</button>
               </div>`
             : ''
         }
@@ -844,15 +845,15 @@ function renderComplaintsStage(stage, refreshGlobalKpis) {
       <div class="card bento-col-8">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
           <div>
-            <h2 style="margin:0;font-size:18px;">All Complaints (${all.length})</h2>
-            <div style="font-size:12.5px;color:var(--text-secondary);">Click any case to view full details, timeline, and assignment tools.</div>
+            <h2 style="margin:0;font-size:18px;">${escapeHtml(t('all_complaints'))} (${all.length})</h2>
+            <div style="font-size:12.5px;color:var(--text-secondary);">${escapeHtml(t('complaints_sub'))}</div>
           </div>
-          <button class="btn btn-sm btn-primary" id="btnOfficerIntake">+ Register Phone / Walk-In Complaint</button>
+          <button class="btn btn-sm btn-primary" id="btnOfficerIntake">${escapeHtml(t('btn_register_walkin'))}</button>
         </div>
         <div class="table-wrap">
           <table class="data-table">
             <thead>
-              <tr><th>ID</th><th>Problem</th><th>Category</th><th>Priority</th><th>Status</th><th>Actions</th></tr>
+              <tr><th>${escapeHtml(t('th_id'))}</th><th>${escapeHtml(t('th_problem'))}</th><th>${escapeHtml(t('th_category'))}</th><th>${escapeHtml(t('th_priority'))}</th><th>${escapeHtml(t('th_status'))}</th><th>${escapeHtml(t('th_actions'))}</th></tr>
             </thead>
             <tbody>
               ${all
@@ -861,11 +862,11 @@ function renderComplaintsStage(stage, refreshGlobalKpis) {
                 <tr>
                   <td style="font-family:var(--font-mono);color:var(--accent-hover);font-weight:600;">${escapeHtml(i.incident_code)}</td>
                   <td><strong>${escapeHtml(i.title)}</strong><div style="font-size:11.5px;color:var(--text-muted);">${escapeHtml(i.landmark || i.nearby_address || 'Ward 42')}</div></td>
-                  <td>${escapeHtml(i.category)}</td>
+                  <td>${escapeHtml(categoryLabel(i.category))}</td>
                   <td>${priorityBadge(i.final_priority || 'Medium', i.status)}</td>
                   <td>${escapeHtml(humanStatusLabel(i.status))}</td>
                   <td style="display:flex;gap:6px;">
-                    <button class="btn btn-sm btn-primary" data-view-inc="${i.id}">Inspect</button>
+                    <button class="btn btn-sm btn-primary" data-view-inc="${i.id}">${escapeHtml(t('btn_inspect'))}</button>
                   </td>
                 </tr>`
                 )
@@ -875,16 +876,16 @@ function renderComplaintsStage(stage, refreshGlobalKpis) {
         </div>
 
         <details style="margin-top:14px;font-size:12.5px;">
-          <summary style="cursor:pointer;color:var(--accent-hover);font-weight:600;">Advanced Options (Duplicate Complaint Review)</summary>
+          <summary style="cursor:pointer;color:var(--accent-hover);font-weight:600;">${escapeHtml(t('adv_duplicates'))}</summary>
           <div style="margin-top:8px;">
-            <button class="btn btn-sm" id="btnCheckMarketDuplicates">Check Duplicates for Market Pothole (INC-2026-001)</button>
+            <button class="btn btn-sm" id="btnCheckMarketDuplicates">${escapeHtml(t('btn_check_dups'))}</button>
             <div id="dupOutBox" style="margin-top:8px;"></div>
           </div>
         </details>
       </div>
 
       <div class="card bento-col-4" id="inspectorPanel">
-        <div style="color:var(--text-muted);font-size:13px;">Select a complaint to view explanation and assign a worker.</div>
+        <div style="color:var(--text-muted);font-size:13px;">${escapeHtml(t('complaints_sub'))}</div>
       </div>
     </div>
   `;
@@ -970,26 +971,26 @@ async function renderMapStage(stage) {
       <div class="card bento-col-8">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
           <div>
-            <h2 style="margin:0;font-size:18px;">Incident Map — ${escapeHtml(ward.name)}</h2>
+            <h2 style="margin:0;font-size:18px;">${escapeHtml(t('inc_map_title'))} — ${escapeHtml(ward.name)}</h2>
             <div id="officerMapSubtitle" style="font-size:12px;color:var(--text-secondary);">
-              Loading map view... Click any marker to open its details.
+              ...
             </div>
           </div>
           <div style="display:flex;gap:8px;">
-            <select class="select" id="fltCategory" style="width:150px;">
-              <option value="">All Categories</option>
-              <option value="roads">Roads</option>
-              <option value="drainage">Drainage</option>
-              <option value="water_networks">Water Supply</option>
-              <option value="streetlights">Streetlights</option>
-              <option value="public_buildings">Public Buildings</option>
+            <select class="select" id="fltCategory" style="width:165px;">
+              <option value="">${escapeHtml(t('all_categories'))}</option>
+              <option value="roads">${escapeHtml(t('cat_roads'))}</option>
+              <option value="drainage">${escapeHtml(t('cat_drainage'))}</option>
+              <option value="water_networks">${escapeHtml(t('cat_water'))}</option>
+              <option value="streetlights">${escapeHtml(t('cat_streetlights'))}</option>
+              <option value="public_buildings">${escapeHtml(t('cat_buildings'))}</option>
             </select>
-            <select class="select" id="fltPriority" style="width:130px;">
-              <option value="">All Priorities</option>
-              <option value="Critical">Critical</option>
-              <option value="High">High</option>
-              <option value="Medium">Medium</option>
-              <option value="Low">Low</option>
+            <select class="select" id="fltPriority" style="width:155px;">
+              <option value="">${escapeHtml(t('all_priorities'))}</option>
+              <option value="Critical">${escapeHtml(t('prio_critical'))}</option>
+              <option value="High">${escapeHtml(t('prio_high'))}</option>
+              <option value="Medium">${escapeHtml(t('prio_medium'))}</option>
+              <option value="Low">${escapeHtml(t('prio_low'))}</option>
             </select>
           </div>
         </div>
@@ -997,12 +998,12 @@ async function renderMapStage(stage) {
         <div class="map-container" id="officerGisMap"></div>
 
         <div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;font-size:12px;color:var(--text-secondary);">
-          <span><span class="dot" style="background:#DC2626;"></span> Urgent (Critical)</span>
-          <span><span class="dot" style="background:#EA580C;"></span> High</span>
-          <span><span class="dot" style="background:#CA8A04;"></span> Medium</span>
-          <span><span class="dot" style="background:#16803D;"></span> Low</span>
-          <span><span class="dot" style="background:#64748B;"></span> Resolved</span>
-          <span><span class="dot" style="background:#7C3AED;"></span> Preventive Inspection (0 Complaints)</span>
+          <span><span class="dot" style="background:#DC2626;"></span> ${escapeHtml(t('leg_urgent'))}</span>
+          <span><span class="dot" style="background:#EA580C;"></span> ${escapeHtml(t('leg_high'))}</span>
+          <span><span class="dot" style="background:#CA8A04;"></span> ${escapeHtml(t('leg_medium'))}</span>
+          <span><span class="dot" style="background:#16803D;"></span> ${escapeHtml(t('leg_low'))}</span>
+          <span><span class="dot" style="background:#64748B;"></span> ${escapeHtml(t('leg_resolved'))}</span>
+          <span><span class="dot" style="background:#7C3AED;"></span> ${escapeHtml(t('leg_preventive'))}</span>
         </div>
       </div>
 
@@ -1073,15 +1074,15 @@ async function renderMapStage(stage) {
 function classifyInspectionBadge(a) {
   const cond = String(a.previous_condition || '').toLowerCase();
   if (cond === 'unknown' || Number(a.data_completeness_pct) < 40) {
-    return '<span class="badge badge-warn">Insufficient information</span>';
+    return `<span class="badge badge-warn">${escapeHtml(t('insp_insufficient'))}</span>`;
   }
   if (cond === 'poor' || cond === 'damaged' || cond === 'critical') {
-    return '<span class="badge badge-critical">Confirmed defect</span>';
+    return `<span class="badge badge-critical">${escapeHtml(t('insp_confirmed'))}</span>`;
   }
   if (Number(a.daysOverdue) > 0) {
-    return '<span class="badge badge-high">Inspection recommended</span>';
+    return `<span class="badge badge-high">${escapeHtml(t('insp_recommended'))}</span>`;
   }
-  return '<span class="badge badge-low">Routine monitoring</span>';
+  return `<span class="badge badge-low">${escapeHtml(t('insp_routine'))}</span>`;
 }
 
 async function renderPreventiveInspectionsStage(stage, refreshGlobalKpis) {
@@ -1091,53 +1092,53 @@ async function renderPreventiveInspectionsStage(stage, refreshGlobalKpis) {
     <div class="card" style="background:linear-gradient(135deg,#FFFFFF 0%,#F5F3FF 100%);border-color:#DDD6FE;">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
         <div>
-          <span class="badge badge-proactive" style="margin-bottom:6px;">Proactive Maintenance</span>
-          <h2 style="margin:0;font-size:20px;">Find problems before citizens report them</h2>
+          <span class="badge badge-proactive" style="margin-bottom:6px;">${escapeHtml(t('prev_badge'))}</span>
+          <h2 style="margin:0;font-size:20px;">${escapeHtml(t('prev_heading'))}</h2>
           <p style="margin:4px 0 0;font-size:13px;color:var(--text-secondary);">
-            Highlights overdue or poorly documented public assets with zero citizen complaints. Does not claim to predict building collapses without physical inspection evidence.
+            ${escapeHtml(t('prev_sub'))}
           </p>
         </div>
         <div style="text-align:right;">
           <div class="summary-kpi-num tabular-nums" style="color:#6D28D9;">${s.zeroComplaintOverdueCount ?? s.overdueAssets.length}</div>
-          <div style="font-size:12px;color:var(--text-secondary);">Zero-Complaint Overdue Assets</div>
+          <div style="font-size:12px;color:var(--text-secondary);">${escapeHtml(t('prev_zero_count_lbl'))}</div>
         </div>
       </div>
     </div>
 
     <div class="card">
-      <h3 style="margin:0 0 12px;font-size:17px;">Assets Requiring Inspection (${s.overdueAssets.length})</h3>
+      <h3 style="margin:0 0 12px;font-size:17px;">${escapeHtml(t('prev_assets_req'))} (${s.overdueAssets.length})</h3>
       <div class="grid-2">
         ${s.overdueAssets
           .map((a) => {
             const insufficient = a.previous_condition === 'unknown' || Number(a.data_completeness_pct) < 40;
             const reasonText =
               a.complaintCount === 0 && a.daysOverdue > 0
-                ? `Zero citizen complaints, but scheduled inspection is overdue by ${a.daysOverdue} days.`
+                ? `${a.daysOverdue} ${t('lbl_days')} — ${t('prev_highlight_badge')}`
                 : insufficient
-                  ? 'Inspection Required — Insufficient Information in maintenance records.'
+                  ? t('insp_insufficient')
                   : a.triggers.slice(0, 2).join('; ');
             return `
             <div class="card interactive-card" style="border-left:4px solid ${a.complaintCount === 0 ? '#7C3AED' : '#0E9AA7'};">
               <div style="display:flex;justify-content:space-between;align-items:start;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
                 <strong style="font-size:15px;">${escapeHtml(a.name)}</strong>
                 <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                  <span class="badge badge-proactive">${a.complaintCount} Citizen Complaints</span>
+                  <span class="badge badge-proactive">${a.complaintCount} ${escapeHtml(t('prev_citizen_complaints'))}</span>
                   ${classifyInspectionBadge(a)}
                 </div>
               </div>
               <div style="font-size:12.5px;color:var(--text-secondary);margin:6px 0;">
-                Location: <strong>${escapeHtml(a.zone_name)}</strong><br/>
-                Last Inspection: <strong>${a.last_inspection_date ? `${formatDate(a.last_inspection_date)} (Overdue)` : 'Never Recorded (Overdue)'}</strong><br/>
-                Known Condition: <strong>${escapeHtml(a.previous_condition)}</strong>
+                ${escapeHtml(t('lbl_location'))} <strong>${escapeHtml(a.zone_name)}</strong><br/>
+                Last Inspection: <strong>${a.last_inspection_date ? formatDate(a.last_inspection_date) : '—'}</strong><br/>
+                ${escapeHtml(t('th_condition'))}: <strong>${escapeHtml(a.previous_condition)}</strong>
               </div>
               <div style="font-size:12.5px;margin-bottom:12px;color:var(--text-primary);">
-                <strong>Why recommended:</strong> ${escapeHtml(reasonText)}
+                <strong>${escapeHtml(t('prev_why_rec'))}</strong> ${escapeHtml(reasonText)}
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
                 ${
                   a.recommendation && a.recommendation.status === 'scheduled'
                     ? `<span class="badge badge-info">Scheduled (${escapeHtml(a.recommendation.scheduled_date)})</span>`
-                    : `<button class="btn btn-sm btn-primary" data-sched-asset="${a.id}" data-sched-name="${escapeHtml(a.name)}">Schedule Inspection</button>`
+                    : `<button class="btn btn-sm btn-primary" data-sched-asset="${a.id}" data-sched-name="${escapeHtml(a.name)}">${escapeHtml(t('btn_schedule_insp'))}</button>`
                 }
                 ${renderGoogleMapsButtons(a.latitude, a.longitude, false)}
               </div>
@@ -1195,14 +1196,14 @@ async function renderAssetsStage(stage) {
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
         <div>
-          <h2 style="margin:0;font-size:18px;">Registered Municipal Assets (${assets.length})</h2>
-          <div style="font-size:12.5px;color:var(--text-secondary);">Infrastructure inventory, recorded condition, department responsibility, and data completeness.</div>
+          <h2 style="margin:0;font-size:18px;">${escapeHtml(t('assets_title'))} (${assets.length})</h2>
+          <div style="font-size:12.5px;color:var(--text-secondary);">${escapeHtml(t('assets_sub'))}</div>
         </div>
       </div>
       <div class="table-wrap">
         <table class="data-table">
           <thead>
-            <tr><th>Code</th><th>Asset Name</th><th>Category</th><th>Installed</th><th>Condition</th><th>Data Reliability</th></tr>
+            <tr><th>${escapeHtml(t('th_code'))}</th><th>${escapeHtml(t('th_asset_name'))}</th><th>${escapeHtml(t('th_category'))}</th><th>${escapeHtml(t('th_installed'))}</th><th>${escapeHtml(t('th_condition'))}</th><th>${escapeHtml(t('th_reliability'))}</th></tr>
           </thead>
           <tbody>
             ${assets
@@ -1211,8 +1212,8 @@ async function renderAssetsStage(stage) {
               <tr>
                 <td style="font-family:var(--font-mono);color:var(--accent-hover);font-weight:600;">${escapeHtml(a.asset_code)}</td>
                 <td><strong>${escapeHtml(a.name)}</strong><div style="font-size:11.5px;color:var(--text-muted);">${escapeHtml(a.zone_name || 'Ward 42')}</div></td>
-                <td>${escapeHtml(a.category)}</td>
-                <td>${a.installation_year || 'Unknown'}</td>
+                <td>${escapeHtml(categoryLabel(a.category))}</td>
+                <td>${a.installation_year || '—'}</td>
                 <td>${escapeHtml(a.previous_condition)}</td>
                 <td><span class="badge ${a.reliability.completenessPct < 40 ? 'badge-warn' : 'badge-info'}">${escapeHtml(a.reliability.reliabilityCategory)} (${a.reliability.completenessPct}%)</span></td>
               </tr>`
@@ -1234,10 +1235,10 @@ async function renderWorkersStage(stage, refreshGlobalKpis, budgetCapInr = null,
 
   stage.innerHTML = `
     <div class="card">
-      <h2 style="margin:0 0 10px;font-size:18px;">Repairs Waiting for Officer Verification</h2>
+      <h2 style="margin:0 0 10px;font-size:18px;">${escapeHtml(t('workers_verify_title'))}</h2>
       ${
         !data.pendingRepairs.length
-          ? '<div style="color:var(--text-muted);font-size:13px;">No pending repair verifications at the moment.</div>'
+          ? `<div style="color:var(--text-muted);font-size:13px;">${escapeHtml(t('workers_no_repairs'))}</div>`
           : data.pendingRepairs
               .map(
                 (rr) => `
@@ -1247,8 +1248,8 @@ async function renderWorkersStage(stage, refreshGlobalKpis, budgetCapInr = null,
                   <span class="badge ${rr.verification_status === 'pending' ? 'badge-warn' : 'badge-low'}">${escapeHtml(rr.verification_status)}</span>
                 </div>
                 <div style="font-size:12.5px;color:var(--text-secondary);margin:6px 0;">
-                  Worker: <strong>${escapeHtml(rr.worker_name)}</strong><br/>
-                  Notes: ${escapeHtml(rr.repair_summary)}
+                  ${escapeHtml(t('modal_worker_lbl'))}: <strong>${escapeHtml(rr.worker_name)}</strong><br/>
+                  ${escapeHtml(rr.repair_summary)}
                 </div>
                 ${
                   rr.before_photo_url || rr.after_photo_url
@@ -1261,8 +1262,8 @@ async function renderWorkersStage(stage, refreshGlobalKpis, budgetCapInr = null,
                 ${
                   rr.verification_status === 'pending'
                     ? `<div style="display:flex;gap:8px;margin-top:10px;">
-                        <button class="btn btn-sm btn-primary" data-verify-repair="${rr.id}" data-dec="approved">Verify & Close Incident</button>
-                        <button class="btn btn-sm btn-danger" data-verify-repair="${rr.id}" data-dec="rejected">Reject & Reopen</button>
+                        <button class="btn btn-sm btn-primary" data-verify-repair="${rr.id}" data-dec="approved">${escapeHtml(t('btn_verify_close'))}</button>
+                        <button class="btn btn-sm btn-danger" data-verify-repair="${rr.id}" data-dec="rejected">${escapeHtml(t('btn_reject_reopen'))}</button>
                       </div>`
                     : ''
                 }
@@ -1273,18 +1274,18 @@ async function renderWorkersStage(stage, refreshGlobalKpis, budgetCapInr = null,
     </div>
 
     <div class="card">
-      <h2 style="margin:0 0 10px;font-size:18px;">Workers & Crews (${data.crews.length})</h2>
+      <h2 style="margin:0 0 10px;font-size:18px;">${escapeHtml(t('workers_crews_title'))} (${data.crews.length})</h2>
       <div class="table-wrap">
         <table class="data-table">
-          <thead><tr><th>Crew</th><th>Specialty</th><th>Lead Worker</th><th>Status</th><th>Update</th></tr></thead>
+          <thead><tr><th>${escapeHtml(t('th_crew'))}</th><th>${escapeHtml(t('th_specialty'))}</th><th>${escapeHtml(t('th_lead'))}</th><th>${escapeHtml(t('th_status'))}</th><th>${escapeHtml(t('th_update'))}</th></tr></thead>
           <tbody>
             ${data.crews
               .map(
                 (c) => `
               <tr>
                 <td><strong>${escapeHtml(c.crew_code)}</strong> — ${escapeHtml(c.name)}</td>
-                <td>${escapeHtml(c.specialty_category)}</td>
-                <td>${escapeHtml(c.lead_worker_name || 'Unassigned')}</td>
+                <td>${escapeHtml(categoryLabel(c.specialty_category))}</td>
+                <td>${escapeHtml(c.lead_worker_name || '—')}</td>
                 <td><span class="badge ${c.status === 'available' ? 'badge-low' : 'badge-warn'}">${escapeHtml(c.status)}</span></td>
                 <td>
                   <select class="select" style="width:130px;" data-crew-status="${c.id}">
@@ -1301,12 +1302,12 @@ async function renderWorkersStage(stage, refreshGlobalKpis, budgetCapInr = null,
       </div>
 
       <details style="margin-top:14px;" ${focusBudget ? 'open' : ''}>
-        <summary style="cursor:pointer;color:var(--accent-hover);font-weight:600;font-size:13px;">Budget-Aware Scheduling Plan</summary>
+        <summary style="cursor:pointer;color:var(--accent-hover);font-weight:600;font-size:13px;">${escapeHtml(t('budget_summary_title'))}</summary>
         <div style="margin-top:12px;">
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;">
-            <label style="font-size:12.5px;font-weight:600;">Demo Budget Limit (INR):</label>
+            <label style="font-size:12.5px;font-weight:600;">${escapeHtml(t('budget_limit_lbl'))}</label>
             <input class="input" id="crewBudgetCap" type="number" style="width:150px;" value="${budgetCapInr ?? ''}" placeholder="Unlimited"/>
-            <button class="btn btn-sm btn-primary" id="btnRecalcBudget">Calculate Plan</button>
+            <button class="btn btn-sm btn-primary" id="btnRecalcBudget">${escapeHtml(t('btn_calc_plan'))}</button>
           </div>
           <div class="notice-banner" style="margin-bottom:10px;">
             Selected: <strong>${sched.selectedTasks.length}</strong> | Deferred/Escalated: <strong>${sched.deferredTasks.length}</strong> |
@@ -1318,7 +1319,7 @@ async function renderWorkersStage(stage, refreshGlobalKpis, budgetCapInr = null,
               (r) => `
             <div style="padding:8px 12px;border:1px solid var(--border);border-radius:8px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;background:var(--surface);">
               <span style="font-size:13px;"><strong>${escapeHtml(r.incidentCode)}</strong> &rarr; ${escapeHtml(r.crewCode)} (~INR ${r.estimatedCostInr})</span>
-              <button class="btn btn-sm btn-primary" data-quick-assign="${r.incidentId}" data-quick-crew="${r.crewId}">Assign</button>
+              <button class="btn btn-sm btn-primary" data-quick-assign="${r.incidentId}" data-quick-crew="${r.crewId}">${escapeHtml(t('btn_assign_short'))}</button>
             </div>`
             )
             .join('')}
@@ -1386,26 +1387,26 @@ async function renderReportsAndAiStage(stage, _refreshGlobalKpis, focusWhatIf = 
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:start;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
         <div>
-          <h2 style="margin:0;font-size:18px;">AI Performance & Model Health</h2>
+          <h2 style="margin:0;font-size:18px;">${escapeHtml(t('ai_health_title'))}</h2>
           <div style="font-size:12.5px;color:var(--text-secondary);">
-            Algorithm: <strong>Random Forest Classifier</strong> (with Safety Override Rules & Decision Tree Baseline)
+            ${escapeHtml(t('ai_algo_sub'))}
           </div>
         </div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-          <span class="badge badge-warn">Dataset: Synthetic (Real-world validation pending)</span>
-          <button class="btn btn-sm btn-primary" id="btnRunModelTest">Run Model Test</button>
+          <span class="badge badge-warn">${escapeHtml(t('ai_synthetic_badge'))}</span>
+          <button class="btn btn-sm btn-primary" id="btnRunModelTest">${escapeHtml(t('btn_run_model_test'))}</button>
         </div>
       </div>
 
       <p style="font-size:13px;color:var(--text-secondary);margin:0 0 12px;">
-        <strong>What the algorithm does:</strong> Predicts whether a problem is Critical, High, Medium, or Low priority based on damage severity, safety risk, essential service dependency, accessibility impact, and unresolved days. If the ML service is offline, transparent priority rules take over automatically.
+        ${escapeHtml(t('ai_what_does'))}
       </p>
 
       <div id="modelTestResultBox" class="notice-banner" style="margin-bottom:14px;">
         ${
           mh.lastInferenceStats?.lastSuccessTimestamp
             ? `Last successful prediction: <strong>${escapeHtml(mh.lastInferenceStats.lastTestResult?.predictedClass)}</strong> (${mh.lastInferenceStats.lastLatencyMs}ms)`
-            : 'Click <strong>Run Model Test</strong> to execute a live prediction test on the backend.'
+            : escapeHtml(t('ai_test_prompt'))
         }
       </div>
 
@@ -1427,22 +1428,22 @@ async function renderReportsAndAiStage(stage, _refreshGlobalKpis, focusWhatIf = 
             <div style="font-size:12px;color:var(--text-muted);margin-top:8px;">
               <strong>Confusion Matrix (Critical, High, Medium, Low):</strong> ${escapeHtml(JSON.stringify(rfTest.confusion_matrix))}
             </div>`
-          : '<div class="notice-banner notice-warn">ML service is offline — Rule-Based Fallback active.</div>'
+          : `<div class="notice-banner notice-warn">${escapeHtml(t('ml_fallback'))}</div>`
       }
 
       <div class="notice-banner notice-warn" style="margin-top:12px;">
-        <strong>Limitation:</strong> Synthetic-data accuracy does not establish real-world municipal accuracy. Mandatory safety rules always review critical hazards independently of the ML score.
+        ${escapeHtml(t('ai_limitation'))}
       </div>
     </div>
 
     <div class="card">
-      <h3 style="margin:0 0 10px;font-size:16px;">Interactive Explainability & Spatial Tools</h3>
+      <h3 style="margin:0 0 10px;font-size:16px;">${escapeHtml(t('ai_tools_title'))}</h3>
 
       <details style="margin-bottom:12px;" ${focusWhatIf ? 'open' : ''}>
-        <summary style="cursor:pointer;color:var(--accent-hover);font-weight:600;">What-If Simulator ("Why Clinic Before Market Pothole?")</summary>
+        <summary style="cursor:pointer;color:var(--accent-hover);font-weight:600;">${escapeHtml(t('whatif_title'))}</summary>
         <div style="margin-top:10px;">
           <div class="field-group">
-            <label>Test condition for Flooded Clinic Entrance (INC-2026-002 vs 12-report Pothole INC-2026-001)</label>
+            <label>INC-2026-002 vs INC-2026-001</label>
             <select class="select" id="whatIfCondition">
               <option value="alternative_entrance_unknown">Alternative entrance unknown</option>
               <option value="accessible_alternative_confirmed_open">Accessible alternative entrance confirmed open</option>
@@ -1456,7 +1457,7 @@ async function renderReportsAndAiStage(stage, _refreshGlobalKpis, focusWhatIf = 
       </details>
 
       <details style="margin-bottom:12px;">
-        <summary style="cursor:pointer;color:var(--accent-hover);font-weight:600;">Active Reminders & Accountability Alerts (${remData.reminders.length} reminders, ${acc.alerts.length} alerts)</summary>
+        <summary style="cursor:pointer;color:var(--accent-hover);font-weight:600;">${escapeHtml(t('reminders_title'))} (${remData.reminders.length}, Alerts: ${acc.alerts.length})</summary>
         <div style="margin-top:8px;display:flex;flex-direction:column;gap:6px;">
           ${remData.reminders
             .slice(0, 6)
@@ -1466,9 +1467,9 @@ async function renderReportsAndAiStage(stage, _refreshGlobalKpis, focusWhatIf = 
       </details>
 
       <details>
-        <summary style="cursor:pointer;color:var(--accent-hover);font-weight:600;">DBSCAN Location Clusters (Hotspot Finder)</summary>
+        <summary style="cursor:pointer;color:var(--accent-hover);font-weight:600;">${escapeHtml(t('dbscan_title'))}</summary>
         <div style="margin-top:8px;">
-          <button class="btn btn-sm btn-primary" id="btnRunDbscanSimple">Find Nearby Road Clusters</button>
+          <button class="btn btn-sm btn-primary" id="btnRunDbscanSimple">${escapeHtml(t('btn_find_clusters'))}</button>
           <div id="dbscanSimpleOut" style="margin-top:8px;font-size:12.5px;"></div>
         </div>
       </details>
@@ -1540,9 +1541,9 @@ async function renderAuditHistoryStage(stage) {
 
   stage.innerHTML = `
     <div class="card">
-      <h2 style="margin:0 0 8px;font-size:18px;">Accountability & Audit History</h2>
+      <h2 style="margin:0 0 8px;font-size:18px;">${escapeHtml(t('audit_title'))}</h2>
       <p style="font-size:13px;color:var(--text-secondary);margin:0 0 12px;">
-        Every priority override, assignment, verification, and merge decision is permanently logged for civic transparency.
+        ${escapeHtml(t('audit_sub'))}
       </p>
       ${
         alerts.length
@@ -1584,7 +1585,7 @@ async function renderRemindersStage(stage) {
 
   stage.innerHTML = `
     <div class="card">
-      <h2 style="margin:0 0 8px;font-size:18px;">Action Reminders (${reminders.length})</h2>
+      <h2 style="margin:0 0 8px;font-size:18px;">${escapeHtml(t('reminders_title'))} (${reminders.length})</h2>
       <div style="display:flex;flex-direction:column;gap:8px;">
         ${
           reminders.length

@@ -20,6 +20,7 @@ const auditRoutes = require('./modules/audit/auditRoutes');
 const nagrikMitraRoutes = require('./modules/assistant/nagrikMitraRoutes');
 const assetRoutes = require('./modules/assets/assetRoutes');
 const reminderRoutes = require('./modules/reminders/reminderRoutes');
+const civicAssistRoutes = require('./modules/chatbot/civicAssistRoutes');
 
 function createApp() {
   const app = express();
@@ -91,6 +92,7 @@ function createApp() {
   app.use('/api/assistant', nagrikMitraRoutes);
   app.use('/api/assets', assetRoutes);
   app.use('/api/reminders', reminderRoutes);
+  app.use('/api/chatbot', civicAssistRoutes);
 
   // Role-gated verification probe for Phase 1 RBAC
   app.get('/api/officer/ping', requireAuth, requireRole('ward_officer'), (req, res) => {

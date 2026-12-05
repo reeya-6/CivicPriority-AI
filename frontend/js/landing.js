@@ -1,5 +1,19 @@
+import { getLang, setLang, t, applyStaticTranslations } from './i18n.js';
+
 if (window.lucide && typeof window.lucide.createIcons === 'function') {
   window.lucide.createIcons();
+}
+
+applyStaticTranslations(document);
+
+const langBtn = document.getElementById('btnLangToggle');
+if (langBtn) {
+  langBtn.addEventListener('click', () => {
+    const next = setLang(getLang() === 'en' ? 'kn' : 'en');
+    applyStaticTranslations(document);
+    setAuthMode(mode);
+    langBtn.textContent = next === 'kn' ? 'ಕನ್ನಡ / EN' : 'EN / ಕನ್ನಡ';
+  });
 }
 
 const themeBtn = document.getElementById('btnToggleTheme');
@@ -10,7 +24,6 @@ if (themeBtn) {
   });
 }
 
-// Lightweight pointer tilt on the 3D isometric city card (capped at +/-5deg, static fallback)
 const prefersReducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const isFinePointer = window.matchMedia && window.matchMedia('(pointer: fine)').matches;
 
@@ -21,7 +34,7 @@ if (cityCard && cityScene && !prefersReducedMotion && isFinePointer) {
     const rect = cityCard.getBoundingClientRect();
     const nx = (e.clientX - rect.left) / rect.width - 0.5;
     const ny = (e.clientY - rect.top) / rect.height - 0.5;
-    const rx = (-ny * 9).toFixed(2); // capped around +/-4.5 deg
+    const rx = (-ny * 9).toFixed(2);
     const ry = (nx * 9).toFixed(2);
     cityScene.style.setProperty('--rx', `${rx}deg`);
     cityScene.style.setProperty('--ry', `${ry}deg`);
@@ -32,7 +45,6 @@ if (cityCard && cityScene && !prefersReducedMotion && isFinePointer) {
   });
 }
 
-// Optional subtle custom cursor ring strictly on landing page (hidden inside modals/forms/touch)
 const cursorEl = document.getElementById('customCursor');
 const authModal = document.getElementById('authModal');
 if (cursorEl && !prefersReducedMotion && isFinePointer) {
@@ -67,14 +79,14 @@ function setAuthMode(next) {
     regNameWrap.classList.remove('hidden');
     tabRegister.classList.add('btn-primary');
     tabLogin.classList.remove('btn-primary');
-    authTitle.textContent = 'Register Citizen Account';
-    authSubmit.textContent = 'Create Citizen Account';
+    authTitle.textContent = t('auth_register_title');
+    authSubmit.textContent = t('auth_submit_register');
   } else {
     regNameWrap.classList.add('hidden');
     tabLogin.classList.add('btn-primary');
     tabRegister.classList.remove('btn-primary');
-    authTitle.textContent = 'Sign In to CivicPriority AI';
-    authSubmit.textContent = 'Sign In';
+    authTitle.textContent = t('auth_signin_title');
+    authSubmit.textContent = t('auth_submit_signin');
   }
 }
 

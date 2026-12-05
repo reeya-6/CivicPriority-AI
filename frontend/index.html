@@ -9,7 +9,6 @@
   <script src="/vendor/lucide/lucide.min.js"></script>
 </head>
 <body class="landing-body">
-  <!-- Optional subtle pointer ring (desktop pointer only, disabled on touch, modals & reduced motion) -->
   <div class="custom-cursor" id="customCursor" aria-hidden="true"></div>
 
   <!-- Floating Translucent Navbar -->
@@ -19,20 +18,21 @@
         <div class="brand-mark">CP</div>
         <div>
           <strong style="font-size:15px;letter-spacing:-0.01em;">CivicPriority AI</strong>
-          <div style="font-size:11px;color:var(--text-secondary);">Intelligence for safer cities</div>
+          <div style="font-size:11px;color:var(--text-secondary);" data-i18n="app_tagline">Intelligence for safer cities</div>
         </div>
       </div>
 
       <div class="landing-nav-links">
-        <a href="#overview">Overview</a>
-        <a href="#how-it-works">How It Works</a>
-        <a href="#technology">Technology</a>
+        <a href="#overview" data-i18n="nav_overview_link">Overview</a>
+        <a href="#how-it-works" data-i18n="nav_how_link">How It Works</a>
+        <a href="#technology" data-i18n="nav_tech_link">Technology</a>
       </div>
 
-      <div style="display:flex;align-items:center;gap:8px;">
-        <button class="btn btn-sm" id="btnToggleTheme" title="Toggle theme" aria-label="Toggle theme">Theme</button>
-        <button class="btn btn-sm" id="btnOpenAuth">Sign In</button>
-        <a class="btn btn-sm btn-primary" href="#portals">Open Workspace</a>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <button class="btn btn-sm" id="btnLangToggle" title="Switch English / Kannada">EN / ಕನ್ನಡ</button>
+        <button class="btn btn-sm" id="btnToggleTheme" data-i18n="btn_theme" title="Toggle theme" aria-label="Toggle theme">Theme</button>
+        <button class="btn btn-sm" id="btnOpenAuth" data-i18n="btn_sign_in">Sign In</button>
+        <a class="btn btn-sm btn-primary" href="#portals" data-i18n="btn_open_workspace">Open Workspace</a>
       </div>
     </nav>
   </div>
@@ -41,93 +41,87 @@
     <!-- Asymmetric Hero (45% / 55%) -->
     <section class="hero-split" aria-label="Hero overview">
       <div>
-        <div class="hero-eyebrow">The Living City • Ward 42 Prototype</div>
-        <h1 class="hero-title" aria-label="Beyond complaints. Before failures.">
-          <span class="hero-word-mask"><span class="hero-word" style="animation-delay:0ms;">Beyond</span></span>
-          <span class="hero-word-mask"><span class="hero-word" style="animation-delay:75ms;">complaints.</span></span>
+        <div class="hero-eyebrow" data-i18n="hero_eyebrow">The Living City • Ward 42 Prototype</div>
+        <h1 class="hero-title" id="heroHeadline" data-i18n-aria="hero_headline_plain" aria-label="Beyond complaints. Before failures.">
+          <span class="hero-word-mask"><span class="hero-word" style="animation-delay:0ms;" data-i18n="hero_w1">Beyond</span></span>
+          <span class="hero-word-mask"><span class="hero-word" style="animation-delay:75ms;" data-i18n="hero_w2">complaints.</span></span>
           <br />
-          <span class="hero-word-mask"><span class="hero-word" style="animation-delay:150ms;color:var(--accent-hover);">Before</span></span>
-          <span class="hero-word-mask"><span class="hero-word" style="animation-delay:225ms;color:var(--accent-hover);">failures.</span></span>
+          <span class="hero-word-mask"><span class="hero-word" style="animation-delay:150ms;color:var(--accent-hover);" data-i18n="hero_w3">Before</span></span>
+          <span class="hero-word-mask"><span class="hero-word" style="animation-delay:225ms;color:var(--accent-hover);" data-i18n="hero_w4">failures.</span></span>
         </h1>
 
-        <p class="hero-lead">
+        <p class="hero-lead" data-i18n="hero_lead">
           CivicPriority AI helps municipal authorities identify public infrastructure problems, decide which problems need urgent attention and inspect neglected infrastructure before serious accidents occur.
         </p>
 
         <div class="hero-cta-row">
-          <button class="btn btn-primary btn-lg" data-demo-login="citizen">Citizen Portal</button>
-          <button class="btn btn-navy btn-lg" data-demo-login="ward_officer">Municipal Officer Portal</button>
-          <button class="btn btn-lg" data-demo-login="field_worker">Field Worker Portal</button>
+          <button class="btn btn-primary btn-lg" data-demo-login="citizen" data-i18n="btn_citizen_portal">Citizen Portal</button>
+          <button class="btn btn-navy btn-lg" data-demo-login="ward_officer" data-i18n="btn_officer_portal">Municipal Officer Portal</button>
+          <button class="btn btn-lg" data-demo-login="field_worker" data-i18n="btn_worker_portal">Field Worker Portal</button>
         </div>
 
-        <div class="notice-banner">
-          <strong>Demonstration Prototype:</strong> Runs on realistic Indian ward demonstration data. Evaluators can launch any role directly above without typing credentials.
+        <div class="notice-banner" data-i18n="hero_demo_notice">
+          Demonstration Prototype: Runs on realistic Indian ward demonstration data. Evaluators can launch any role directly above without typing credentials.
         </div>
       </div>
 
-      <!-- 3D Isometric Miniature City Visual (Pure CSS + Lightweight Pointer Parallax) -->
+      <!-- 3D Isometric Miniature City Visual -->
       <div class="hero-city-card" id="heroCityCard" aria-label="Illustrative 3D miniature municipal ward model">
         <div class="hero-city-bg-grid"></div>
 
         <div class="city-legend-pills">
-          <span class="city-pill">Illustrative Ward 42 Visual</span>
-          <span class="city-pill" style="color:#DC2626;">● Priority & Preventive Signals</span>
+          <span class="city-pill" data-i18n="city_pill_label">Illustrative Ward 42 Visual</span>
+          <span class="city-pill" style="color:#DC2626;" data-i18n="city_pill_signals">● Priority & Preventive Signals</span>
         </div>
 
         <div class="city-stage">
           <div class="city-scene" id="cityScene">
             <div class="city-platform">
-              <!-- Intersecting Roads & Crosswalk -->
               <div class="iso-road-h"></div>
               <div class="iso-road-v"></div>
               <div class="iso-crosswalk"></div>
+              <div class="iso-water-pipe"></div>
+              <div class="iso-drain-channel"></div>
 
-              <!-- Sub-surface Water Pipe & Drainage Channel -->
-              <div class="iso-water-pipe" title="Water Supply Pipeline Network"></div>
-              <div class="iso-drain-channel" title="Stormwater Drainage Channel"></div>
-
-              <!-- Buildings: Civic Clinic (Teal/Navy), Civic Office, School/Block -->
-              <div class="iso-building clinic" style="left:22px;top:24px;width:74px;height:66px;--bh:54px;" title="Primary Health Clinic (Essential Service)">
+              <div class="iso-building clinic" style="left:22px;top:24px;width:74px;height:66px;--bh:54px;">
                 <div class="face-front"></div>
                 <div class="face-side"></div>
                 <div class="face-top"></div>
               </div>
 
-              <div class="iso-building civic" style="left:184px;top:22px;width:70px;height:68px;--bh:72px;" title="Municipal Ward Building">
+              <div class="iso-building civic" style="left:184px;top:22px;width:70px;height:68px;--bh:72px;">
                 <div class="face-front"></div>
                 <div class="face-side"></div>
                 <div class="face-top"></div>
               </div>
 
-              <div class="iso-building" style="left:26px;top:194px;width:70px;height:60px;--bh:42px;" title="Government School Block">
+              <div class="iso-building" style="left:26px;top:194px;width:70px;height:60px;--bh:42px;">
                 <div class="face-front"></div>
                 <div class="face-side"></div>
                 <div class="face-top"></div>
               </div>
 
-              <div class="iso-building" style="left:186px;top:198px;width:66px;height:56px;--bh:34px;" title="Market Commercial Block">
+              <div class="iso-building" style="left:186px;top:198px;width:66px;height:56px;--bh:34px;">
                 <div class="face-front"></div>
                 <div class="face-side"></div>
                 <div class="face-top"></div>
               </div>
 
-              <!-- Trees & Streetlights -->
               <div class="iso-tree" style="left:100px;top:40px;"></div>
               <div class="iso-tree" style="left:256px;top:98px;"></div>
-              <div class="iso-light" style="left:108px;top:114px;" title="Streetlight Network"></div>
-              <div class="iso-light" style="left:162px;top:150px;" title="Streetlight Network"></div>
+              <div class="iso-light" style="left:108px;top:114px;"></div>
+              <div class="iso-light" style="left:162px;top:150px;"></div>
 
-              <!-- Pulsing Signals -->
-              <div class="iso-pulse urgent" style="left:82px;top:106px;--pz:12px;" title="Safety-Critical Access Hazard"></div>
-              <div class="iso-pulse amber" style="left:182px;top:128px;--pz:10px;" title="High-Traffic Road Defect"></div>
-              <div class="iso-pulse teal" style="left:48px;top:216px;--pz:48px;" title="Zero-Complaint Preventive Inspection Due"></div>
+              <div class="iso-pulse urgent" style="left:82px;top:106px;--pz:12px;"></div>
+              <div class="iso-pulse amber" style="left:182px;top:128px;--pz:10px;"></div>
+              <div class="iso-pulse teal" style="left:48px;top:216px;--pz:48px;"></div>
             </div>
           </div>
         </div>
 
         <div class="hero-visual-caption">
-          <span><strong>Illustrative Model:</strong> Roads, drainage, water lines, streetlights & public buildings</span>
-          <span style="color:var(--accent-hover);font-weight:600;">Move pointer to tilt</span>
+          <span data-i18n="city_caption_title">Illustrative Model: Roads, drainage, water lines, streetlights & public buildings</span>
+          <span style="color:var(--accent-hover);font-weight:600;" data-i18n="city_caption_hint">Move pointer to tilt</span>
         </div>
       </div>
     </section>
@@ -135,49 +129,49 @@
     <!-- Section A: Reactive vs Preventive Comparison -->
     <section class="landing-section" id="overview">
       <div class="section-header">
-        <div class="section-kicker">Why Municipal Maintenance Fails</div>
-        <h2 class="section-title">From complaint-counting to evidence-based prevention</h2>
-        <p style="margin:0;color:var(--text-secondary);">
+        <div class="section-kicker" data-i18n="sec_a_kicker">Why Municipal Maintenance Fails</div>
+        <h2 class="section-title" data-i18n="sec_a_title">From complaint-counting to evidence-based prevention</h2>
+        <p style="margin:0;color:var(--text-secondary);" data-i18n="sec_a_sub">
           Popular locations generate dozens of complaints while critical clinic access blockages or aging zero-complaint buildings stay invisible.
         </p>
       </div>
 
       <div class="comparison-grid">
         <div class="compare-card">
-          <span class="badge badge-warn" style="margin-bottom:10px;">Conventional Reactive Workflows</span>
-          <h3 style="margin:4px 0 10px;font-size:18px;">Waits for loudness and accidents</h3>
+          <span class="badge badge-warn" style="margin-bottom:10px;" data-i18n="comp_reactive_badge">Conventional Reactive Workflows</span>
+          <h3 style="margin:4px 0 10px;font-size:18px;" data-i18n="comp_reactive_title">Waits for loudness and accidents</h3>
           <ul style="margin:0;padding-left:18px;color:var(--text-secondary);line-height:1.8;">
-            <li>Ranks issues by raw complaint count instead of public safety danger.</li>
-            <li>Overlooks aging assets where zero citizens filed an online ticket.</li>
-            <li>Gives field teams vague landmarks and unverified "closed" statuses.</li>
+            <li data-i18n="comp_reactive_1">Ranks issues by raw complaint count instead of public safety danger.</li>
+            <li data-i18n="comp_reactive_2">Overlooks aging assets where zero citizens filed an online ticket.</li>
+            <li data-i18n="comp_reactive_3">Gives field teams vague landmarks and unverified "closed" statuses.</li>
           </ul>
         </div>
 
         <div class="compare-card preventive">
-          <span class="badge badge-info" style="margin-bottom:10px;">CivicPriority AI Approach</span>
-          <h3 style="margin:4px 0 10px;font-size:18px;">Prioritizes risk, access & neglected assets</h3>
+          <span class="badge badge-info" style="margin-bottom:10px;" data-i18n="comp_prev_badge">CivicPriority AI Approach</span>
+          <h3 style="margin:4px 0 10px;font-size:18px;" data-i18n="comp_prev_title">Prioritizes risk, access & neglected assets</h3>
           <ul style="margin:0;padding-left:18px;color:var(--text-primary);line-height:1.8;">
-            <li>Combines machine learning risk scoring with mandatory safety guardrails.</li>
-            <li>Flags overdue public buildings even with <strong>0 citizen complaints</strong>.</li>
-            <li>Requires officer before/after photo verification before closing work.</li>
+            <li data-i18n="comp_prev_1">Combines machine learning risk scoring with mandatory safety guardrails.</li>
+            <li data-i18n="comp_prev_2">Flags overdue public buildings even with 0 citizen complaints.</li>
+            <li data-i18n="comp_prev_3">Requires officer before/after photo verification before closing work.</li>
           </ul>
         </div>
       </div>
     </section>
 
-    <!-- Section B: Infrastructure Bento Grid (5 Categories) -->
+    <!-- Section B: Infrastructure Bento Grid -->
     <section class="landing-section">
       <div class="section-header">
-        <div class="section-kicker">Covered Civic Assets</div>
-        <h2 class="section-title">Five core municipal infrastructure networks</h2>
+        <div class="section-kicker" data-i18n="sec_b_kicker">Covered Civic Assets</div>
+        <h2 class="section-title" data-i18n="sec_b_title">Five core municipal infrastructure networks</h2>
       </div>
 
       <div class="infra-bento">
         <article class="infra-card infra-card-wide interactive-card">
           <div class="infra-icon-pill"><i data-lucide="Construction"></i></div>
           <div>
-            <h3 style="margin:0 0 4px;font-size:17px;">Roads & Footpaths</h3>
-            <p style="margin:0;color:var(--text-secondary);font-size:13.5px;">
+            <h3 style="margin:0 0 4px;font-size:17px;" data-i18n="cat_roads_full">Roads & Footpaths</h3>
+            <p style="margin:0;color:var(--text-secondary);font-size:13.5px;" data-i18n="cat_roads_desc">
               Tracks deep potholes, damaged junctions, wheelchair obstructions, and spatial clusters along high-exposure commuter corridors.
             </p>
           </div>
@@ -186,8 +180,8 @@
         <article class="infra-card infra-card-med interactive-card">
           <div class="infra-icon-pill"><i data-lucide="Droplets"></i></div>
           <div>
-            <h3 style="margin:0 0 4px;font-size:17px;">Drainage Systems</h3>
-            <p style="margin:0;color:var(--text-secondary);font-size:13.5px;">
+            <h3 style="margin:0 0 4px;font-size:17px;" data-i18n="cat_drainage_full">Drainage Systems</h3>
+            <p style="margin:0;color:var(--text-secondary);font-size:13.5px;" data-i18n="cat_drainage_desc">
               Captures missing manhole covers, flooded clinic entrances, and blocked stormwater drains before monsoon overflow.
             </p>
           </div>
@@ -196,8 +190,8 @@
         <article class="infra-card infra-card-third interactive-card">
           <div class="infra-icon-pill"><i data-lucide="Waves"></i></div>
           <div>
-            <h3 style="margin:0 0 4px;font-size:17px;">Water Supply</h3>
-            <p style="margin:0;color:var(--text-secondary);font-size:13.5px;">
+            <h3 style="margin:0 0 4px;font-size:17px;" data-i18n="cat_water">Water Supply</h3>
+            <p style="margin:0;color:var(--text-secondary);font-size:13.5px;" data-i18n="cat_water_desc">
               Monitors burst distribution pipes, contamination risks, and interrupted essential supply lines.
             </p>
           </div>
@@ -206,8 +200,8 @@
         <article class="infra-card infra-card-third interactive-card">
           <div class="infra-icon-pill"><i data-lucide="Lightbulb"></i></div>
           <div>
-            <h3 style="margin:0 0 4px;font-size:17px;">Streetlights</h3>
-            <p style="margin:0;color:var(--text-secondary);font-size:13.5px;">
+            <h3 style="margin:0 0 4px;font-size:17px;" data-i18n="cat_streetlights">Streetlights</h3>
+            <p style="margin:0;color:var(--text-secondary);font-size:13.5px;" data-i18n="cat_streetlights_desc">
               Flags dark pedestrian stretches, exposed electrical poles, and faulty transformers near schools and markets.
             </p>
           </div>
@@ -216,8 +210,8 @@
         <article class="infra-card infra-card-third interactive-card">
           <div class="infra-icon-pill"><i data-lucide="Building2"></i></div>
           <div>
-            <h3 style="margin:0 0 4px;font-size:17px;">Public Buildings</h3>
-            <p style="margin:0;color:var(--text-secondary);font-size:13.5px;">
+            <h3 style="margin:0 0 4px;font-size:17px;" data-i18n="cat_buildings">Public Buildings</h3>
+            <p style="margin:0;color:var(--text-secondary);font-size:13.5px;" data-i18n="cat_buildings_desc">
               Maintains clinics, government schools, toilets, and ward offices — surfacing overdue inspections proactively.
             </p>
           </div>
@@ -225,63 +219,63 @@
       </div>
     </section>
 
-    <!-- Section C: How It Works (4 Simple Steps) -->
+    <!-- Section C: How It Works -->
     <section class="landing-section" id="how-it-works">
       <div class="section-header">
-        <div class="section-kicker">End-to-End Accountability</div>
-        <h2 class="section-title">How CivicPriority AI works in 4 transparent steps</h2>
+        <div class="section-kicker" data-i18n="sec_c_kicker">End-to-End Accountability</div>
+        <h2 class="section-title" data-i18n="sec_c_title">How CivicPriority AI works in 4 transparent steps</h2>
       </div>
 
       <div class="steps-grid-4">
         <div class="step-card">
           <div class="step-num">1</div>
-          <h3 style="margin:0 0 6px;font-size:16px;">Report or Discover</h3>
-          <p style="margin:0;font-size:13px;color:var(--text-secondary);">Citizens submit plain-language reports in 3 steps; inspectors log overdue zero-complaint assets.</p>
+          <h3 style="margin:0 0 6px;font-size:16px;" data-i18n="step1_title">Report or Discover</h3>
+          <p style="margin:0;font-size:13px;color:var(--text-secondary);" data-i18n="step1_desc">Citizens submit plain-language reports in 3 steps; inspectors log overdue zero-complaint assets.</p>
         </div>
         <div class="step-card">
           <div class="step-num">2</div>
-          <h3 style="margin:0 0 6px;font-size:16px;">Verify Location</h3>
-          <p style="margin:0;font-size:13px;color:var(--text-secondary);">GeoVerify handles on-site GPS, remote pins, or landmarks without tracking home addresses.</p>
+          <h3 style="margin:0 0 6px;font-size:16px;" data-i18n="step2_title">Verify Location</h3>
+          <p style="margin:0;font-size:13px;color:var(--text-secondary);" data-i18n="step2_desc">GeoVerify handles on-site GPS, remote pins, or landmarks without tracking home addresses.</p>
         </div>
         <div class="step-card">
           <div class="step-num">3</div>
-          <h3 style="margin:0 0 6px;font-size:16px;">Explainable Priority</h3>
-          <p style="margin:0;font-size:13px;color:var(--text-secondary);">Random Forest + safety rules + SHAP explanations show plain-English reasons for every rank.</p>
+          <h3 style="margin:0 0 6px;font-size:16px;" data-i18n="step3_title">Explainable Priority</h3>
+          <p style="margin:0;font-size:13px;color:var(--text-secondary);" data-i18n="step3_desc">Random Forest + safety rules + SHAP explanations show plain-English reasons for every rank.</p>
         </div>
         <div class="step-card">
           <div class="step-num">4</div>
-          <h3 style="margin:0 0 6px;font-size:16px;">Repair & Verify</h3>
-          <p style="margin:0;font-size:13px;color:var(--text-secondary);">Field workers upload before/after photos; municipal officers verify and audit before closing.</p>
+          <h3 style="margin:0 0 6px;font-size:16px;" data-i18n="step4_title">Repair & Verify</h3>
+          <p style="margin:0;font-size:13px;color:var(--text-secondary);" data-i18n="step4_desc">Field workers upload before/after photos; municipal officers verify and audit before closing.</p>
         </div>
       </div>
     </section>
 
-    <!-- Section D: Genuine Algorithms & Honest Scope -->
+    <!-- Section D: Technology -->
     <section class="landing-section" id="technology">
       <div class="section-header">
-        <div class="section-kicker">Decision-Support Architecture</div>
-        <h2 class="section-title">Built for explainability, never blind automation</h2>
+        <div class="section-kicker" data-i18n="sec_d_kicker">Decision-Support Architecture</div>
+        <h2 class="section-title" data-i18n="sec_d_title">Built for explainability, never blind automation</h2>
       </div>
 
       <div class="grid-3">
         <div class="card">
-          <span class="badge badge-info" style="margin-bottom:8px;">Random Forest + Rules</span>
-          <h3 style="margin:0 0 6px;font-size:16px;">Priority Classification</h3>
-          <p style="margin:0;font-size:13px;color:var(--text-secondary);">
+          <span class="badge badge-info" style="margin-bottom:8px;" data-i18n="tech_rf_badge">Random Forest + Rules</span>
+          <h3 style="margin:0 0 6px;font-size:16px;" data-i18n="tech_rf_title">Priority Classification</h3>
+          <p style="margin:0;font-size:13px;color:var(--text-secondary);" data-i18n="tech_rf_desc">
             Evaluates safety risk, essential service impact, accessibility obstruction, and days open — backed by deterministic fallback rules.
           </p>
         </div>
         <div class="card">
-          <span class="badge badge-info" style="margin-bottom:8px;">SHAP Feature Attribution</span>
-          <h3 style="margin:0 0 6px;font-size:16px;">Plain-English Reasons</h3>
-          <p style="margin:0;font-size:13px;color:var(--text-secondary);">
+          <span class="badge badge-info" style="margin-bottom:8px;" data-i18n="tech_shap_badge">SHAP Feature Attribution</span>
+          <h3 style="margin:0 0 6px;font-size:16px;" data-i18n="tech_shap_title">Plain-English Reasons</h3>
+          <p style="margin:0;font-size:13px;color:var(--text-secondary);" data-i18n="tech_shap_desc">
             Translates model feature contributions and safety rules into clear bullets so officers know why any case ranked first.
           </p>
         </div>
         <div class="card">
-          <span class="badge badge-info" style="margin-bottom:8px;">DBSCAN Spatial Clustering</span>
-          <h3 style="margin:0 0 6px;font-size:16px;">Hotspot & Zero-Report Detection</h3>
-          <p style="margin:0;font-size:13px;color:var(--text-secondary);">
+          <span class="badge badge-info" style="margin-bottom:8px;" data-i18n="tech_dbscan_badge">DBSCAN Spatial Clustering</span>
+          <h3 style="margin:0 0 6px;font-size:16px;" data-i18n="tech_dbscan_title">Hotspot & Zero-Report Detection</h3>
+          <p style="margin:0;font-size:13px;color:var(--text-secondary);" data-i18n="tech_dbscan_desc">
             Groups recurring road defects by location and flags neglected public buildings overdue for preventive inspection.
           </p>
         </div>
@@ -291,47 +285,47 @@
     <!-- Section E: 3 Role Cards -->
     <section class="landing-section" id="portals">
       <div class="section-header">
-        <div class="section-kicker">Role-Based Workspaces</div>
-        <h2 class="section-title">Choose a portal to explore the live system</h2>
+        <div class="section-kicker" data-i18n="sec_e_kicker">Role-Based Workspaces</div>
+        <h2 class="section-title" data-i18n="sec_e_title">Choose a portal to explore the live system</h2>
       </div>
 
       <div class="demo-creds-grid">
         <div class="card interactive-card">
-          <span class="badge badge-low" style="margin-bottom:8px;">Public Reporting</span>
-          <h3 style="margin:0 0 6px;font-size:18px;">Citizen Portal</h3>
-          <p style="margin:0 0 14px;font-size:13px;color:var(--text-secondary);">
+          <span class="badge badge-low" style="margin-bottom:8px;" data-i18n="role_cit_badge">Public Reporting</span>
+          <h3 style="margin:0 0 6px;font-size:18px;" data-i18n="btn_citizen_portal">Citizen Portal</h3>
+          <p style="margin:0 0 14px;font-size:13px;color:var(--text-secondary);" data-i18n="role_cit_desc">
             Guided 3-step complaint submission, simple location options, photo upload, and live complaint status tracking.
           </p>
-          <button class="btn btn-primary" style="width:100%;" data-demo-login="citizen">Open Citizen Portal</button>
+          <button class="btn btn-primary" style="width:100%;" data-demo-login="citizen" data-i18n="role_cit_btn">Open Citizen Portal</button>
         </div>
 
         <div class="card interactive-card" style="border-color:rgba(14,154,167,0.45);">
-          <span class="badge badge-info" style="margin-bottom:8px;">Decision Support</span>
-          <h3 style="margin:0 0 6px;font-size:18px;">Municipal Officer Portal</h3>
-          <p style="margin:0 0 14px;font-size:13px;color:var(--text-secondary);">
+          <span class="badge badge-info" style="margin-bottom:8px;" data-i18n="role_off_badge">Decision Support</span>
+          <h3 style="margin:0 0 6px;font-size:18px;" data-i18n="btn_officer_portal">Municipal Officer Portal</h3>
+          <p style="margin:0 0 14px;font-size:13px;color:var(--text-secondary);" data-i18n="role_off_desc">
             Ranked maintenance queue, explainable priority inspector, zero-complaint preventive alerts, crew dispatch, and repair verification.
           </p>
-          <button class="btn btn-navy" style="width:100%;" data-demo-login="ward_officer">Open Officer Portal</button>
+          <button class="btn btn-navy" style="width:100%;" data-demo-login="ward_officer" data-i18n="role_off_btn">Open Officer Portal</button>
         </div>
 
         <div class="card interactive-card">
-          <span class="badge badge-warn" style="margin-bottom:8px;">Field Execution</span>
-          <h3 style="margin:0 0 6px;font-size:18px;">Field Worker Portal</h3>
-          <p style="margin:0 0 14px;font-size:13px;color:var(--text-secondary);">
+          <span class="badge badge-warn" style="margin-bottom:8px;" data-i18n="role_wrk_badge">Field Execution</span>
+          <h3 style="margin:0 0 6px;font-size:18px;" data-i18n="btn_worker_portal">Field Worker Portal</h3>
+          <p style="margin:0 0 14px;font-size:13px;color:var(--text-secondary);" data-i18n="role_wrk_desc">
             Mobile-first task cards, Google Maps directions, inspection findings logger, and before/after repair photo uploads.
           </p>
-          <button class="btn" style="width:100%;" data-demo-login="field_worker">Open Worker Portal</button>
+          <button class="btn" style="width:100%;" data-demo-login="field_worker" data-i18n="role_wrk_btn">Open Worker Portal</button>
         </div>
       </div>
     </section>
 
-    <!-- Section F: Closing Banner & Architectural Wordmark -->
+    <!-- Section F: Closing Banner -->
     <section class="closing-banner">
-      <div style="font-size:12px;text-transform:uppercase;letter-spacing:0.1em;opacity:0.8;margin-bottom:8px;">
+      <div style="font-size:12px;text-transform:uppercase;letter-spacing:0.1em;opacity:0.8;margin-bottom:8px;" data-i18n="closing_eyebrow">
         Transparent • Explainable • Preventive
       </div>
-      <h2 style="margin:0 0 10px;font-size:clamp(1.5rem, 3vw, 2.2rem);">Safer wards start before the next complaint arrives.</h2>
-      <p style="margin:0 auto;max-width:600px;opacity:0.85;font-size:14px;">
+      <h2 style="margin:0 0 10px;font-size:clamp(1.5rem, 3vw, 2.2rem);" data-i18n="closing_title">Safer wards start before the next complaint arrives.</h2>
+      <p style="margin:0 auto;max-width:600px;opacity:0.85;font-size:14px;" data-i18n="closing_sub">
         Demonstration prototype showcasing practical municipal maintenance prioritization under Indian urban conditions.
       </p>
       <div class="closing-wordmark" aria-hidden="true">CIVICPRIORITY AI</div>
@@ -342,30 +336,30 @@
   <div class="modal-backdrop hidden" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
     <div class="modal-card">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-        <h3 style="margin:0;" id="authModalTitle">Sign In to CivicPriority AI</h3>
-        <button class="btn btn-sm" id="btnCloseAuth" aria-label="Close sign-in modal">Close</button>
+        <h3 style="margin:0;" id="authModalTitle" data-i18n="auth_signin_title">Sign In to CivicPriority AI</h3>
+        <button class="btn btn-sm" id="btnCloseAuth" data-i18n="btn_close" aria-label="Close sign-in modal">Close</button>
       </div>
 
       <div style="display:flex;gap:8px;margin-bottom:14px;">
-        <button class="btn btn-sm btn-primary" id="tabLogin" type="button">Sign In</button>
-        <button class="btn btn-sm" id="tabRegister" type="button">Register Citizen</button>
+        <button class="btn btn-sm btn-primary" id="tabLogin" type="button" data-i18n="auth_tab_signin">Sign In</button>
+        <button class="btn btn-sm" id="tabRegister" type="button" data-i18n="auth_tab_register">Register Citizen</button>
       </div>
 
       <form id="authForm">
         <div class="field-group hidden" id="regNameWrap">
-          <label for="authFullName">Full Name</label>
+          <label for="authFullName" data-i18n="auth_fullname">Full Name</label>
           <input class="input" id="authFullName" type="text" placeholder="e.g. Ananya Rao" />
         </div>
         <div class="field-group">
-          <label for="authEmail">Email Address</label>
+          <label for="authEmail" data-i18n="auth_email">Email Address</label>
           <input class="input" id="authEmail" type="email" required placeholder="citizen@civicpriority.demo" />
         </div>
         <div class="field-group">
-          <label for="authPassword">Password</label>
+          <label for="authPassword" data-i18n="auth_password">Password</label>
           <input class="input" id="authPassword" type="password" required placeholder="Enter password" />
         </div>
         <div id="authError" class="notice-banner notice-danger hidden" style="margin-bottom:10px;"></div>
-        <button type="submit" class="btn btn-primary" style="width:100%;" id="authSubmitBtn">Sign In</button>
+        <button type="submit" class="btn btn-primary" style="width:100%;" id="authSubmitBtn" data-i18n="auth_submit_signin">Sign In</button>
       </form>
     </div>
   </div>

@@ -1,6 +1,7 @@
 import { apiFetch, escapeHtml, priorityBadge, priorityColorHex, openModal, closeModal } from './api.js';
 import { createWardMap, renderGoogleMapsButtons } from './mapProvider.js';
 import { updateMapStatusBadge } from './app.js';
+import { t, statusLabel, applyStaticTranslations, onLangChange } from './i18n.js';
 
 let workerSection = 'assigned';
 let workerMap = null;
@@ -9,9 +10,9 @@ function buildTaskTimelineHtml(taskStatus) {
   const isSubmitted = taskStatus === 'submitted_for_verification';
   const isVerified = taskStatus === 'verified';
   const steps = [
-    { label: 'Assigned', done: true, current: false },
-    { label: 'Field Repair', done: isSubmitted || isVerified, current: !isSubmitted && !isVerified },
-    { label: 'Officer Verified', done: isVerified, current: isSubmitted },
+    { label: t('st_assigned'), done: true, current: false },
+    { label: t('st_in_progress'), done: isSubmitted || isVerified, current: !isSubmitted && !isVerified },
+    { label: t('st_verified'), done: isVerified, current: isSubmitted },
   ];
   return `
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0;">
@@ -32,28 +33,28 @@ export async function mountWorkerPortal(mountEl, user, ward) {
   mountEl.innerHTML = `
     <div class="command-layout no-right-drawer" id="commandLayout">
       <nav class="left-nav" id="leftNav" aria-label="Field worker navigation">
-        <div class="nav-section-title">Field Operations</div>
-        <button class="nav-item ${workerSection === 'assigned' ? 'active' : ''}" data-wnav="assigned" data-tooltip="Assigned Tasks">
+        <div class="nav-section-title" data-i18n="wrk_nav_section">Field Operations</div>
+        <button class="nav-item ${workerSection === 'assigned' ? 'active' : ''}" data-wnav="assigned" data-i18n-title="wrk_tab_assigned">
           <i data-lucide="Wrench" style="width:17px;height:17px;flex-shrink:0;"></i>
-          <span class="nav-label">Assigned Tasks</span>
+          <span class="nav-label" data-i18n="wrk_tab_assigned">Assigned Tasks</span>
         </button>
-        <button class="nav-item ${workerSection === 'inspections' ? 'active' : ''}" data-wnav="inspections" data-tooltip="Inspections">
+        <button class="nav-item ${workerSection === 'inspections' ? 'active' : ''}" data-wnav="inspections" data-i18n-title="wrk_tab_inspections">
           <i data-lucide="ClipboardCheck" style="width:17px;height:17px;flex-shrink:0;"></i>
-          <span class="nav-label">Inspections</span>
+          <span class="nav-label" data-i18n="wrk_tab_inspections">Inspections</span>
         </button>
-        <button class="nav-item ${workerSection === 'completed' ? 'active' : ''}" data-wnav="completed" data-tooltip="Completed Work">
+        <button class="nav-item ${workerSection === 'completed' ? 'active' : ''}" data-wnav="completed" data-i18n-title="wrk_tab_completed">
           <i data-lucide="CheckCircle2" style="width:17px;height:17px;flex-shrink:0;"></i>
-          <span class="nav-label">Completed Work</span>
+          <span class="nav-label" data-i18n="wrk_tab_completed">Completed Work</span>
         </button>
-        <button class="nav-item ${workerSection === 'report_new' ? 'active' : ''}" data-wnav="report_new" data-tooltip="Report New Problem">
+        <button class="nav-item ${workerSection === 'report_new' ? 'active' : ''}" data-wnav="report_new" data-i18n-title="wrk_tab_report">
           <i data-lucide="PlusCircle" style="width:17px;height:17px;flex-shrink:0;"></i>
-          <span class="nav-label">Report New Problem</span>
+          <span class="nav-label" data-i18n="wrk_tab_report">Report New Problem</span>
         </button>
         <div style="margin-top:auto;">
           <div class="nav-divider"></div>
-          <a class="nav-item" href="/index.html" data-tooltip="Home">
+          <a class="nav-item" href="/index.html" data-i18n-title="btn_home">
             <i data-lucide="Home" style="width:17px;height:17px;flex-shrink:0;"></i>
-            <span class="nav-label">Home</span>
+            <span class="nav-label" data-i18n="btn_home">Home</span>
           </a>
         </div>
       </nav>
@@ -61,15 +62,14 @@ export async function mountWorkerPortal(mountEl, user, ward) {
       <section class="center-stage" id="workerStage">
         <div class="worker-shell">
           <div class="notice-banner">
-            <strong>Field Worker Portal (${escapeHtml(user.fullName)})</strong> — Open directions, record site inspections, and upload repair photos for <strong>Officer Verification</strong>.
+            <strong>${escapeHtml(t('btn_worker_portal'))} (${escapeHtml(user.fullName)})</strong> — <span data-i18n="wrk_banner">Open directions, record site inspections, and upload repair photos for Officer Verification.</span>
           </div>
 
-          <!-- Mobile-Friendly Tab Bar (>=44px tap targets) -->
           <div class="worker-tabs" role="tablist" aria-label="Task categories">
-            <button class="worker-tab ${workerSection === 'assigned' ? 'active' : ''}" data-wnav-tab="assigned">Assigned Tasks</button>
-            <button class="worker-tab ${workerSection === 'inspections' ? 'active' : ''}" data-wnav-tab="inspections">Inspections</button>
-            <button class="worker-tab ${workerSection === 'completed' ? 'active' : ''}" data-wnav-tab="completed">Completed Work</button>
-            <button class="worker-tab ${workerSection === 'report_new' ? 'active' : ''}" data-wnav-tab="report_new">+ Report New Problem</button>
+            <button class="worker-tab ${workerSection === 'assigned' ? 'active' : ''}" data-wnav-tab="assigned" data-i18n="wrk_tab_assigned">Assigned Tasks</button>
+            <button class="worker-tab ${workerSection === 'inspections' ? 'active' : ''}" data-wnav-tab="inspections" data-i18n="wrk_tab_inspections">Inspections</button>
+            <button class="worker-tab ${workerSection === 'completed' ? 'active' : ''}" data-wnav-tab="completed" data-i18n="wrk_tab_completed">Completed Work</button>
+            <button class="worker-tab ${workerSection === 'report_new' ? 'active' : ''}" data-wnav-tab="report_new" data-i18n="wrk_tab_report">+ Report New Problem</button>
           </div>
 
           <div id="workerViewHost">
@@ -86,6 +86,7 @@ export async function mountWorkerPortal(mountEl, user, ward) {
   if (window.lucide && typeof window.lucide.createIcons === 'function') {
     window.lucide.createIcons();
   }
+  applyStaticTranslations(mountEl);
 
   function switchWorkerTab(next) {
     workerSection = next;
@@ -105,6 +106,12 @@ export async function mountWorkerPortal(mountEl, user, ward) {
   });
 
   await renderWorkerSection(ward);
+
+  onLangChange(() => {
+    if (!document.getElementById('workerViewHost')) return;
+    applyStaticTranslations(mountEl);
+    renderWorkerSection(ward);
+  });
 }
 
 async function renderWorkerSection(ward) {
@@ -117,42 +124,47 @@ async function renderWorkerSection(ward) {
   }
 
   if (workerSection === 'report_new') {
+    const prevCat = document.getElementById('wdCategory')?.value || 'roads';
+    const prevTitle = document.getElementById('wdTitle')?.value || '';
+    const prevDesc = document.getElementById('wdDesc')?.value || '';
+
     host.innerHTML = `
       <section class="card" style="max-width:680px;">
-        <h2 style="margin:0 0 6px;font-size:18px;">Report Newly Discovered Infrastructure Problem</h2>
+        <h2 style="margin:0 0 6px;font-size:18px;">${escapeHtml(t('wrk_disc_title'))}</h2>
         <p style="font-size:13px;color:var(--text-secondary);margin:0 0 14px;">
-          Use this when you spot damage during field patrol without waiting for a citizen complaint.
+          ${escapeHtml(t('wrk_disc_sub'))}
         </p>
         <form id="workerDiscoveryForm">
           <div class="grid-2">
             <div class="field-group">
-              <label for="wdCategory">Category</label>
+              <label for="wdCategory">${escapeHtml(t('th_category'))}</label>
               <select class="select" id="wdCategory">
-                <option value="roads">Roads</option>
-                <option value="drainage">Drainage</option>
-                <option value="water_networks">Water Supply</option>
-                <option value="streetlights">Streetlights</option>
-                <option value="public_buildings">Public Buildings</option>
+                <option value="roads">${escapeHtml(t('cat_roads'))}</option>
+                <option value="drainage">${escapeHtml(t('cat_drainage'))}</option>
+                <option value="water_networks">${escapeHtml(t('cat_water'))}</option>
+                <option value="streetlights">${escapeHtml(t('cat_streetlights'))}</option>
+                <option value="public_buildings">${escapeHtml(t('cat_buildings'))}</option>
               </select>
             </div>
             <div class="field-group">
-              <label for="wdTitle">Problem Title</label>
-              <input class="input" id="wdTitle" required placeholder="e.g. Damaged culvert wall" />
+              <label for="wdTitle">${escapeHtml(t('cit_title_lbl'))}</label>
+              <input class="input" id="wdTitle" required value="${escapeHtml(prevTitle)}" />
             </div>
           </div>
           <div class="field-group">
-            <label for="wdDesc">Field Observation Notes</label>
-            <textarea class="textarea" id="wdDesc" rows="3" required placeholder="Describe what you observed and any public safety risk..."></textarea>
+            <label for="wdDesc">${escapeHtml(t('wrk_disc_notes'))}</label>
+            <textarea class="textarea" id="wdDesc" rows="3" required>${escapeHtml(prevDesc)}</textarea>
           </div>
           <div class="grid-2">
             <div class="field-group"><label for="wdLat">Latitude</label><input class="input" id="wdLat" type="number" step="0.000001" value="${ward.center.lat}" /></div>
             <div class="field-group"><label for="wdLng">Longitude</label><input class="input" id="wdLng" type="number" step="0.000001" value="${ward.center.lng}" /></div>
           </div>
           <div id="wdMsg" class="notice-banner hidden" style="margin-bottom:10px;"></div>
-          <button class="btn btn-primary btn-lg" type="submit">Submit Field Discovery</button>
+          <button class="btn btn-primary btn-lg" type="submit">${escapeHtml(t('wrk_disc_submit'))}</button>
         </form>
       </section>
     `;
+    document.getElementById('wdCategory').value = prevCat;
     document.getElementById('workerDiscoveryForm').onsubmit = async (e) => {
       e.preventDefault();
       const msg = document.getElementById('wdMsg');
@@ -171,7 +183,7 @@ async function renderWorkerSection(ward) {
           }),
         });
         msg.className = 'notice-banner';
-        msg.textContent = `Logged ${created.incidentCode} for Municipal Officer review.`;
+        msg.textContent = `${created.incidentCode} — OK`;
         msg.classList.remove('hidden');
       } catch (err) {
         msg.className = 'notice-banner notice-danger';
@@ -187,64 +199,64 @@ async function renderWorkerSection(ward) {
 
   let filtered = [];
   if (workerSection === 'assigned') {
-    filtered = allTasks.filter((t) => t.task_type !== 'proactive_inspection' && !['verified', 'submitted_for_verification'].includes(t.status));
+    filtered = allTasks.filter((tItem) => tItem.task_type !== 'proactive_inspection' && !['verified', 'submitted_for_verification'].includes(tItem.status));
   } else if (workerSection === 'inspections') {
-    filtered = allTasks.filter((t) => t.task_type === 'proactive_inspection' && t.status !== 'verified');
+    filtered = allTasks.filter((tItem) => tItem.task_type === 'proactive_inspection' && tItem.status !== 'verified');
   } else {
-    filtered = allTasks.filter((t) => ['verified', 'submitted_for_verification'].includes(t.status));
+    filtered = allTasks.filter((tItem) => ['verified', 'submitted_for_verification'].includes(tItem.status));
   }
 
   const sectionTitle =
     workerSection === 'assigned'
-      ? 'My Assigned Tasks'
+      ? t('wrk_tab_assigned')
       : workerSection === 'inspections'
-        ? 'Pending Inspections'
-        : 'Completed Work';
+        ? t('wrk_tab_inspections')
+        : t('wrk_tab_completed');
 
   host.innerHTML = `
     <div class="grid-2" style="align-items:start;">
       <section class="card">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-          <h2 style="margin:0;font-size:18px;">${sectionTitle} (${filtered.length})</h2>
-          <button class="btn btn-sm" id="btnRefreshTasks">Refresh</button>
+          <h2 style="margin:0;font-size:18px;">${escapeHtml(sectionTitle)} (${filtered.length})</h2>
+          <button class="btn btn-sm" id="btnRefreshTasks">${escapeHtml(t('btn_refresh'))}</button>
         </div>
         <div id="workerTasksList" style="display:flex;flex-direction:column;gap:12px;">
           ${
             filtered.length === 0
-              ? '<div class="notice-banner">No items currently assigned in this tab.</div>'
+              ? `<div class="notice-banner">${escapeHtml(t('wrk_no_items'))}</div>`
               : filtered
-                  .map((t) => {
-                    const lat = t.latitude || t.asset_lat;
-                    const lng = t.longitude || t.asset_lng;
-                    const isSubmitted = t.status === 'submitted_for_verification';
-                    const isVerified = t.status === 'verified';
-                    const accentCol = t.task_type === 'proactive_inspection' ? '#7C3AED' : priorityColorHex(t.final_priority || 'Medium', t.status);
+                  .map((tItem) => {
+                    const lat = tItem.latitude || tItem.asset_lat;
+                    const lng = tItem.longitude || tItem.asset_lng;
+                    const isSubmitted = tItem.status === 'submitted_for_verification';
+                    const isVerified = tItem.status === 'verified';
+                    const accentCol = tItem.task_type === 'proactive_inspection' ? '#7C3AED' : priorityColorHex(tItem.final_priority || 'Medium', tItem.status);
                     return `
                       <div class="card worker-task-card" style="border-left-color:${accentCol};">
                         <div style="display:flex;justify-content:space-between;align-items:start;gap:8px;">
                           <div>
-                            <div style="font-family:var(--font-mono);font-size:11.5px;color:var(--accent-hover);font-weight:700;">${escapeHtml(t.incident_code || t.asset_code)}</div>
-                            <strong style="font-size:15.5px;">${escapeHtml(t.incident_title || t.asset_name || t.incident_code)}</strong>
+                            <div style="font-family:var(--font-mono);font-size:11.5px;color:var(--accent-hover);font-weight:700;">${escapeHtml(tItem.incident_code || tItem.asset_code)}</div>
+                            <strong style="font-size:15.5px;">${escapeHtml(tItem.incident_title || tItem.asset_name || tItem.incident_code)}</strong>
                           </div>
-                          ${priorityBadge(t.final_priority || (t.task_type === 'proactive_inspection' ? 'Inspection' : 'Medium'))}
+                          ${priorityBadge(tItem.final_priority || (tItem.task_type === 'proactive_inspection' ? 'Inspection' : 'Medium'))}
                         </div>
 
-                        ${buildTaskTimelineHtml(t.status)}
+                        ${buildTaskTimelineHtml(tItem.status)}
 
                         <div style="font-size:13px;color:var(--text-secondary);margin:4px 0;">
-                          <strong>Location:</strong> ${escapeHtml(t.nearby_address || t.landmark || 'Ward 42 Demo Site')}
+                          <strong>${escapeHtml(t('lbl_location'))}</strong> ${escapeHtml(tItem.nearby_address || tItem.landmark || 'Ward 42 Demo Site')}
                         </div>
                         <div style="font-size:13px;color:var(--text-primary);margin:4px 0 10px;">
-                          <strong>Instructions:</strong> ${escapeHtml(t.inspection_instructions)}
+                          <strong>${escapeHtml(t('lbl_instructions'))}</strong> ${escapeHtml(tItem.inspection_instructions)}
                         </div>
 
                         <div class="worker-action-row" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
                           ${renderGoogleMapsButtons(lat, lng, false)}
                           ${
-                            t.incident_id && !isSubmitted && !isVerified
-                              ? `<button class="btn btn-primary" data-submit-repair="${t.id}" data-lat="${lat || ward.center.lat}" data-lng="${lng || ward.center.lng}">Update Status / Upload Repair</button>`
-                              : t.asset_id && !isVerified && t.task_type === 'proactive_inspection'
-                                ? `<button class="btn btn-primary" data-record-insp="${t.asset_id}" data-asset-code="${escapeHtml(t.asset_code)}" data-asset-name="${escapeHtml(t.asset_name)}">Record Inspection Findings</button>`
+                            tItem.incident_id && !isSubmitted && !isVerified
+                              ? `<button class="btn btn-primary" data-submit-repair="${tItem.id}" data-lat="${lat || ward.center.lat}" data-lng="${lng || ward.center.lng}">${escapeHtml(t('wrk_btn_upload'))}</button>`
+                              : tItem.asset_id && !isVerified && tItem.task_type === 'proactive_inspection'
+                                ? `<button class="btn btn-primary" data-record-insp="${tItem.asset_id}" data-asset-code="${escapeHtml(tItem.asset_code)}" data-asset-name="${escapeHtml(tItem.asset_name)}">${escapeHtml(t('wrk_btn_record_insp'))}</button>`
                                 : ''
                           }
                         </div>
@@ -257,9 +269,9 @@ async function renderWorkerSection(ward) {
       </section>
 
       <section class="card">
-        <h2 style="margin:0 0 6px;font-size:17px;">Task Locations</h2>
+        <h2 style="margin:0 0 6px;font-size:17px;">${escapeHtml(t('wrk_task_locs'))}</h2>
         <div id="workerMapSubtitle" style="font-size:12px;color:var(--text-secondary);margin-bottom:10px;">
-          Loading map view... Tap <strong>Get Directions</strong> on any task card for Google Maps turn-by-turn navigation.
+          ...
         </div>
         <div id="workerMap" style="height:310px;border-radius:10px;border:1px solid var(--border);"></div>
       </section>
@@ -272,23 +284,23 @@ async function renderWorkerSection(ward) {
       onStatusChange: (info) => {
         updateMapStatusBadge(info);
         const sub = document.getElementById('workerMapSubtitle');
-        if (sub && info?.message) sub.innerHTML = `${escapeHtml(info.message)} Tap <strong>Get Directions</strong> on any task card for turn-by-turn navigation.`;
+        if (sub && info?.message) sub.textContent = info.message;
       },
       onFallbackReloadNeeded: () => renderWorkerSection(ward),
     });
     if (workerMap) {
-      for (const t of filtered) {
-        const lat = t.latitude || t.asset_lat;
-        const lng = t.longitude || t.asset_lng;
+      for (const tItem of filtered) {
+        const lat = tItem.latitude || tItem.asset_lat;
+        const lng = tItem.longitude || tItem.asset_lng;
         if (lat && lng) {
           workerMap.addCirclePin({
             lat: Number(lat),
             lng: Number(lng),
             radius: 8,
             color: '#FFFFFF',
-            fillColor: t.task_type === 'proactive_inspection' ? '#7C3AED' : priorityColorHex(t.final_priority || 'Medium', t.status),
+            fillColor: tItem.task_type === 'proactive_inspection' ? '#7C3AED' : priorityColorHex(tItem.final_priority || 'Medium', tItem.status),
             fillOpacity: 0.92,
-            tooltip: `${escapeHtml(t.incident_code || t.asset_code)}: ${escapeHtml(t.incident_title || t.asset_name)}`,
+            tooltip: `${escapeHtml(tItem.incident_code || tItem.asset_code)}: ${escapeHtml(tItem.incident_title || tItem.asset_name)}`,
           });
         }
       }
@@ -301,26 +313,26 @@ async function renderWorkerSection(ward) {
     btn.onclick = () => {
       const assignId = btn.getAttribute('data-submit-repair');
       openModal(`
-        <h3 style="margin-top:0;">Submit Completed Work for Officer Verification</h3>
+        <h3 style="margin-top:0;">${escapeHtml(t('wrk_btn_upload'))}</h3>
         <div class="notice-banner" style="margin-bottom:12px;">
-          Workers cannot mark an incident officially resolved. Your municipal officer will verify the before/after photos and close it.
+          ${escapeHtml(t('wrk_banner'))}
         </div>
-        <div class="field-group"><label for="repCond">What did you observe on site?</label><textarea class="textarea" id="repCond" required></textarea></div>
-        <div class="field-group"><label for="repSum">What repair work did you complete?</label><textarea class="textarea" id="repSum" required></textarea></div>
+        <div class="field-group"><label for="repCond">Site Observation</label><textarea class="textarea" id="repCond" required></textarea></div>
+        <div class="field-group"><label for="repSum">Repair Work Summary</label><textarea class="textarea" id="repSum" required></textarea></div>
         <div class="grid-2">
-          <div class="field-group"><label for="repBefore">Before Photo (optional)</label><input class="input" id="repBefore" type="file" accept="image/*" /></div>
-          <div class="field-group"><label for="repAfter">After Photo (optional)</label><input class="input" id="repAfter" type="file" accept="image/*" /></div>
+          <div class="field-group"><label for="repBefore">Before Photo</label><input class="input" id="repBefore" type="file" accept="image/*" /></div>
+          <div class="field-group"><label for="repAfter">After Photo</label><input class="input" id="repAfter" type="file" accept="image/*" /></div>
         </div>
         <details style="font-size:12px;margin-bottom:12px;">
-          <summary style="cursor:pointer;color:var(--accent-hover);font-weight:600;">Update Site Coordinates (Optional)</summary>
+          <summary style="cursor:pointer;color:var(--accent-hover);font-weight:600;">${escapeHtml(t('adv_loc_details'))}</summary>
           <div class="grid-2" style="margin-top:6px;">
-            <div class="field-group"><label>Verified Lat</label><input class="input" id="repLat" type="number" step="0.000001" value="${btn.getAttribute('data-lat')}"/></div>
-            <div class="field-group"><label>Verified Lng</label><input class="input" id="repLng" type="number" step="0.000001" value="${btn.getAttribute('data-lng')}"/></div>
+            <div class="field-group"><label>Lat</label><input class="input" id="repLat" type="number" step="0.000001" value="${btn.getAttribute('data-lat')}"/></div>
+            <div class="field-group"><label>Lng</label><input class="input" id="repLng" type="number" step="0.000001" value="${btn.getAttribute('data-lng')}"/></div>
           </div>
         </details>
         <div style="display:flex;gap:8px;justify-content:flex-end;">
-          <button class="btn" id="repCancel">Cancel</button>
-          <button class="btn btn-primary" id="repSave">Submit for Officer Approval</button>
+          <button class="btn" id="repCancel">${escapeHtml(t('btn_cancel'))}</button>
+          <button class="btn btn-primary" id="repSave">${escapeHtml(t('ca_send'))}</button>
         </div>
       `);
       document.getElementById('repCancel').onclick = closeModal;
@@ -345,22 +357,22 @@ async function renderWorkerSection(ward) {
     btn.onclick = () => {
       const assetId = Number(btn.getAttribute('data-record-insp'));
       openModal(`
-        <h3 style="margin-top:0;">Record Inspection — ${escapeHtml(btn.getAttribute('data-asset-code'))}</h3>
+        <h3 style="margin-top:0;">${escapeHtml(t('wrk_btn_record_insp'))} — ${escapeHtml(btn.getAttribute('data-asset-code'))}</h3>
         <p style="font-size:12.5px;color:var(--text-secondary);">${escapeHtml(btn.getAttribute('data-asset-name'))}</p>
         <div class="field-group">
-          <label for="inspCond">Observed Condition</label>
+          <label for="inspCond">${escapeHtml(t('th_condition'))}</label>
           <select class="select" id="inspCond">
             <option value="good">Good</option>
             <option value="fair">Fair</option>
             <option value="poor">Poor</option>
-            <option value="critical">Urgent Attention Needed</option>
+            <option value="critical">${escapeHtml(t('prio_critical'))}</option>
           </select>
         </div>
-        <div class="field-group"><label><input type="checkbox" id="inspDefects" /> New defect found during inspection</label></div>
-        <div class="field-group"><label for="inspNotes">Inspection Notes</label><textarea class="textarea" id="inspNotes" rows="3" placeholder="Record concrete observations..."></textarea></div>
+        <div class="field-group"><label><input type="checkbox" id="inspDefects" /> Defect found</label></div>
+        <div class="field-group"><label for="inspNotes">Notes</label><textarea class="textarea" id="inspNotes" rows="3"></textarea></div>
         <div style="display:flex;gap:8px;justify-content:flex-end;">
-          <button class="btn" id="inspCancel">Cancel</button>
-          <button class="btn btn-primary" id="inspSave">Save Inspection</button>
+          <button class="btn" id="inspCancel">${escapeHtml(t('btn_cancel'))}</button>
+          <button class="btn btn-primary" id="inspSave">${escapeHtml(t('ca_send'))}</button>
         </div>
       `);
       document.getElementById('inspCancel').onclick = closeModal;

@@ -35,6 +35,13 @@ const config = {
     unresolvedHighDaysThreshold: Number(process.env.REMINDER_UNRESOLVED_HIGH_DAYS || 3),
     taskDeadlineGraceHours: Number(process.env.REMINDER_TASK_GRACE_HOURS || 48),
   },
+  chatbot: {
+    geminiApiKey: (process.env.GEMINI_API_KEY || '').trim(),
+    geminiModel: (process.env.GEMINI_MODEL || 'gemini-3.5-flash').trim(),
+    timeoutMs: Number(process.env.GEMINI_TIMEOUT_MS || 25000),
+    maxInputChars: 600,
+    maxOutputTokens: 900,
+  },
   paths: {
     root: path.resolve(__dirname, '../..'),
     uploads: path.resolve(__dirname, '../../uploads'),

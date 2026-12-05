@@ -2,24 +2,30 @@ import { apiFetch, setCsrfToken, escapeHtml, closeCaseDrawer, closeModal } from 
 import { mountCitizenPortal } from './citizenPortal.js';
 import { mountWorkerPortal } from './workerPortal.js';
 import { mountOfficerCommandCenter } from './officerCommandCenter.js';
-import { getLang, setLang } from './i18n.js';
+import { mountCivicAssistWidget, clearAllCivicAssistSessions } from './civicAssistWidget.js';
+import { getLang, setLang, t, roleLabel, applyStaticTranslations } from './i18n.js';
 import { clearAllOfflineDrafts } from './offlineStore.js';
 
+let lastMapStatusInfo = null;
+let lastMlOnlineState = null;
+
 export function updateMapStatusBadge(statusInfo) {
+  if (statusInfo) lastMapStatusInfo = statusInfo;
+  const info = lastMapStatusInfo;
   const badge = document.getElementById('mapStatusBadge');
-  if (!badge || !statusInfo) return;
-  if (statusInfo.provider === 'google_maps') {
+  if (!badge || !info) return;
+  if (info.provider === 'google_maps') {
     badge.className = 'badge badge-low';
-    badge.textContent = 'Google Maps Active';
-    badge.title = statusInfo.message || '';
-  } else if (statusInfo.status === 'missing_key_fallback' || statusInfo.status === 'fallback_after_error') {
+    badge.textContent = t('map_gmaps_active');
+    badge.title = info.message || '';
+  } else if (info.status === 'missing_key_fallback' || info.status === 'fallback_after_error') {
     badge.className = 'badge badge-warn';
-    badge.textContent = statusInfo.status === 'missing_key_fallback' ? 'Demo Ward View (Key Needed)' : 'Demo Ward View (Fallback)';
-    badge.title = statusInfo.message || '';
+    badge.textContent = info.status === 'missing_key_fallback' ? t('map_demo_needed') : t('map_demo_fallback');
+    badge.title = info.message || '';
   } else {
     badge.className = 'badge badge-info';
-    badge.textContent = 'Demo Ward View (No-Key)';
-    badge.title = statusInfo.message || '';
+    badge.textContent = t('map_demo_nokey');
+    badge.title = info.message || '';
   }
 }
 
@@ -93,33 +99,42 @@ async function refreshGlobalKpis() {
 async function checkMlBadge() {
   try {
     const ml = await apiFetch('/api/priority/ml-health');
-    const badge = document.getElementById('mlStatusBadge');
-    if (ml.online) {
-      badge.className = 'badge badge-low';
-      badge.textContent = 'AI Active (Random Forest)';
-    } else {
-      badge.className = 'badge badge-warn';
-      badge.textContent = 'Rule-Based Mode';
-    }
+    lastMlOnlineState = Boolean(ml.online);
   } catch (_err) {}
+  const badge = document.getElementById('mlStatusBadge');
+  if (!badge || lastMlOnlineState === null) return;
+  if (lastMlOnlineState) {
+    badge.className = 'badge badge-low';
+    badge.textContent = t('ml_active');
+  } else {
+    badge.className = 'badge badge-warn';
+    badge.textContent = t('ml_fallback');
+  }
 }
 
 async function bootstrap() {
   bindGlobalNavigationControls();
+  applyStaticTranslations(document);
+
+  let currentUser = null;
 
   document.getElementById('btnTheme').onclick = () => {
     const html = document.documentElement;
     html.setAttribute('data-theme', html.getAttribute('data-theme') === 'light' ? 'dark' : 'light');
   };
   document.getElementById('btnLangToggle').onclick = () => {
-    const next = setLang(getLang() === 'en' ? 'kn' : 'en');
-    document.getElementById('btnLangToggle').textContent = next === 'kn' ? 'ಕನ್ನಡ / EN' : 'EN / ಕನ್ನಡ';
-    window.location.reload();
+    setLang(getLang() === 'en' ? 'kn' : 'en');
+    applyStaticTranslations(document);
+    if (currentUser) {
+      document.getElementById('topbarRoleSubtitle').textContent = `${currentUser.fullName} — ${roleLabel(currentUser.role)}`;
+    }
+    updateMapStatusBadge();
+    checkMlBadge();
   };
-  document.getElementById('btnLangToggle').textContent = getLang() === 'kn' ? 'ಕನ್ನಡ / EN' : 'EN / ಕನ್ನಡ';
 
   document.getElementById('btnLogout').onclick = async () => {
     try {
+      clearAllCivicAssistSessions();
       await clearAllOfflineDrafts();
       await apiFetch('/api/auth/logout', { method: 'POST', body: '{}' });
     } catch (_err) {}
@@ -135,7 +150,8 @@ async function bootstrap() {
   }
 
   const user = me.user;
-  document.getElementById('topbarRoleSubtitle').textContent = `${user.fullName} — ${user.role.replace('_', ' ')}`;
+  currentUser = user;
+  document.getElementById('topbarRoleSubtitle').textContent = `${user.fullName} — ${roleLabel(user.role)}`;
 
   const ward = await apiFetch('/api/ward');
   const mountEl = document.getElementById('workspaceMount');
@@ -150,6 +166,8 @@ async function bootstrap() {
   } else {
     await mountCitizenPortal(mountEl, user, ward);
   }
+
+  await mountCivicAssistWidget(user);
 }
 
 bootstrap().catch((err) => {

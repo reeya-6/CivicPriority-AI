@@ -15,32 +15,31 @@
   <div class="app-shell" id="appRoot">
     <header class="topbar">
       <div style="display:flex;align-items:center;gap:12px;">
-        <button class="btn btn-sm" id="btnToggleNav" title="Toggle Navigation Menu" aria-label="Toggle navigation menu">☰ Menu</button>
+        <button class="btn btn-sm" id="btnToggleNav" data-i18n="menu_btn" title="Toggle Navigation Menu" aria-label="Toggle navigation menu">☰ Menu</button>
         <div class="brand-lockup">
           <div class="brand-mark">CP</div>
           <div>
             <strong style="font-size:15px;letter-spacing:-0.01em;">CivicPriority AI</strong>
-            <div style="font-size:11.5px;color:var(--text-secondary);" id="topbarRoleSubtitle">Loading workspace...</div>
+            <div style="font-size:11.5px;color:var(--text-secondary);" id="topbarRoleSubtitle" data-i18n="loading_workspace">Loading workspace...</div>
           </div>
         </div>
       </div>
 
-      <!-- Compact Global Status Counters (Officer Overview also renders prominent 4 summary cards) -->
       <div class="kpi-strip hidden" id="topKpiStrip">
-        <div class="kpi-pill"><span class="kpi-val tabular-nums" id="kpiActive">--</span><span class="kpi-lbl">Active</span></div>
-        <div class="kpi-pill"><span class="kpi-val tabular-nums" style="color:var(--priority-urgent);" id="kpiCritical">--</span><span class="kpi-lbl">Urgent</span></div>
-        <div class="kpi-pill"><span class="kpi-val tabular-nums" style="color:var(--accent-hover);" id="kpiOverdue">--</span><span class="kpi-lbl">Inspections Due</span></div>
-        <div class="kpi-pill"><span class="kpi-val tabular-nums" style="color:var(--priority-low);" id="kpiCrews">--</span><span class="kpi-lbl">Crews Ready</span></div>
+        <div class="kpi-pill"><span class="kpi-val tabular-nums" id="kpiActive">--</span><span class="kpi-lbl" data-i18n="nav_complaints">Active</span></div>
+        <div class="kpi-pill"><span class="kpi-val tabular-nums" style="color:var(--priority-urgent);" id="kpiCritical">--</span><span class="kpi-lbl" data-i18n="kpi_urgent_cases">Urgent</span></div>
+        <div class="kpi-pill"><span class="kpi-val tabular-nums" style="color:var(--accent-hover);" id="kpiOverdue">--</span><span class="kpi-lbl" data-i18n="kpi_assets_due">Inspections Due</span></div>
+        <div class="kpi-pill"><span class="kpi-val tabular-nums" style="color:var(--priority-low);" id="kpiCrews">--</span><span class="kpi-lbl" data-i18n="kpi_crews_ready">Crews Ready</span></div>
       </div>
 
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-        <span class="badge badge-info" id="mapStatusBadge">Demo Ward View</span>
-        <span class="badge badge-info" id="mlStatusBadge">AI: Checking...</span>
+        <span class="badge badge-info" id="mapStatusBadge" data-i18n="map_demo_nokey">Demo Ward View</span>
+        <span class="badge badge-info" id="mlStatusBadge" data-i18n="ml_checking">AI: Checking...</span>
         <button class="btn btn-sm" id="btnLangToggle" title="Switch English / Kannada">EN / ಕನ್ನಡ</button>
-        <button class="btn btn-sm" id="btnTheme" title="Toggle light/dark mode">Theme</button>
-        <button class="btn btn-sm" id="btnBackRole">Back</button>
-        <a class="btn btn-sm" href="/index.html" id="btnHomeBack">Home</a>
-        <button class="btn btn-sm btn-danger" id="btnLogout">Logout</button>
+        <button class="btn btn-sm" id="btnTheme" data-i18n="btn_theme" title="Toggle light/dark mode">Theme</button>
+        <button class="btn btn-sm" id="btnBackRole" data-i18n="btn_back">Back</button>
+        <a class="btn btn-sm" href="/index.html" id="btnHomeBack" data-i18n="btn_home">Home</a>
+        <button class="btn btn-sm btn-danger" id="btnLogout" data-i18n="btn_logout">Logout</button>
       </div>
     </header>
 
